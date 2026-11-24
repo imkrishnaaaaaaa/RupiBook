@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">RupiBook</string>
+    <string name="notification_listener_label">RupiBook Expense Capture</string>
+    <string name="enable_notification_access">Enable notification access to auto-capture expenses from bank apps</string>
+    <string name="enable_sms_permission">Allow RupiBook to read SMS for auto-capturing expenses</string>
+    <string name="biometric_prompt_title">Unlock RupiBook</string>
+    <string name="biometric_prompt_subtitle">Use biometric to access your expenses</string>
+    <string name="biometric_prompt_negative">Cancel</string>
+</resources>

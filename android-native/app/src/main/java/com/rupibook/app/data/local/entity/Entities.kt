@@ -1,0 +1,346 @@
+package com.rupibook.app.data.local.entity
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+import androidx.room.TypeConverters
+import com.rupibook.app.data.local.converters.Converters
+import com.rupibook.app.domain.model.AccountType
+import com.rupibook.app.domain.model.SyncStatus
+import com.rupibook.app.domain.model.TransactionType
+import kotlinx.datetime.Clock
+import kotlinx.datetime.Instant
+import java.util.*
+
+@Entity(
+  tableName = "books",
+  indices = [Index("user_id"), Index("name")],
+  foreignKeys = []
+)
+@TypeConverters(Converters::class)
+data class BookEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "user_id") val userId: UUID,
+  val name: String,
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+) {
+  constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", Clock.System.now(), Clock.System.now(), null)
+}
+
+@Entity(
+  tableName = "accounts",
+  indices = [
+    Index("book_id"),
+    Index("book_id", "archived"),
+    Index("book_id", "updated_at")
+  ],
+  foreignKeys = [
+    ForeignKey(
+      entity = BookEntity::class,
+      parentColumns = ["id"],
+      childColumns = ["book_id"],
+      onDelete = ForeignKey.CASCADE
+    )
+  ]
+)
+@TypeConverters(Converters::class)
+data class AccountEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  val name: String,
+  val type: AccountType,
+  val currency: String,
+  @ColumnInfo(name = "opening_balance") val openingBalance: Long,
+  val archived: Boolean,
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+) {
+  constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", AccountType.CASH, "INR", 0L, false, Clock.System.now(), Clock.System.now(), null)
+}
+
+@Entity(
+  tableName = "categories",
+  indices = [
+    Index("book_id"),
+    Index("book_id", "updated_at")
+  ],
+  foreignKeys = [
+    ForeignKey(
+      entity = BookEntity::class,
+      parentColumns = ["id"],
+      childColumns = ["book_id"],
+      onDelete = ForeignKey.CASCADE
+    )
+  ]
+)
+@TypeConverters(Converters::class)
+data class CategoryEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  val name: String,
+  val icon: String?,
+  val sort: Int,
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+) {
+  constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", null, 0, Clock.System.now(), Clock.System.now(), null)
+}
+
+@Entity(
+  tableName = "sources",
+  indices = [
+    Index("book_id"),
+    Index("book_id", "updated_at"),
+    Index("category_id")
+  ],
+  foreignKeys = [
+    ForeignKey(
+      entity = BookEntity::class,
+      parentColumns = ["id"],
+      childColumns = ["book_id"],
+      onDelete = ForeignKey.CASCADE
+    ),
+    ForeignKey(
+      entity = CategoryEntity::class,
+      parentColumns = ["id"],
+      childColumns = ["category_id"],
+      onDelete = ForeignKey.SET_NULL
+    )
+  ]
+)
+@TypeConverters(Converters::class)
+data class SourceEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  @ColumnInfo(name = "category_id") val categoryId: UUID?,
+  val name: String,
+  val sort: Int,
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+) {
+  constructor() : this(UUID.randomUUID(), UUID.randomUUID(), null, "", 0, Clock.System.now(), Clock.System.now(), null)
+}
+
+@Entity(
+  tableName = "payment_modes",
+  indices = [
+    Index("book_id"),
+    Index("book_id", "updated_at")
+  ],
+  foreignKeys = [
+    ForeignKey(
+      entity = BookEntity::class,
+      parentColumns = ["id"],
+      childColumns = ["book_id"],
+      onDelete = ForeignKey.CASCADE
+    )
+  ]
+)
+@TypeConverters(Converters::class)
+data class PaymentModeEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  val name: String,
+  val sort: Int,
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+) {
+  constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", 0, Clock.System.now(), Clock.System.now(), null)
+}
+
+@Entity(
+  tableName = "expenses",
+  indices = [
+    Index("book_id"),
+    Index("book_id", "spent_at"),
+    Index("book_id", "updated_at"),
+    Index("account_id"),
+    Index("category_id"),
+    Index("source_id"),
+    Index("payment_mode_id")
+  ],
+  foreignKeys = [
+    ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE),
+    ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["account_id"], onDelete = ForeignKey.SET_NULL),
+    ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["category_id"], onDelete = ForeignKey.RESTRICT),
+    ForeignKey(entity = SourceEntity::class, parentColumns = ["id"], childColumns = ["source_id"], onDelete = ForeignKey.SET_NULL),
+    ForeignKey(entity = PaymentModeEntity::class, parentColumns = ["id"], childColumns = ["payment_mode_id"], onDelete = ForeignKey.SET_NULL)
+  ]
+)
+@TypeConverters(Converters::class)
+data class ExpenseEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  val amount: Long,
+  val type: TransactionType,
+  @ColumnInfo(name = "category_id") val categoryId: UUID,
+  @ColumnInfo(name = "source_id") val sourceId: UUID?,
+  @ColumnInfo(name = "payment_mode_id") val paymentModeId: UUID?,
+  @ColumnInfo(name = "account_id") val accountId: UUID?,
+  val notes: String,
+  val tags: List<String>,
+  @ColumnInfo(name = "spent_at") val spentAt: Instant,
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+) {
+  constructor() : this(UUID.randomUUID(), UUID.randomUUID(), 0L, TransactionType.EXPENSE, UUID.randomUUID(), null, null, null, "", emptyList(), Clock.System.now(), Clock.System.now(), Clock.System.now(), null)
+}
+
+@Entity(
+  tableName = "budgets",
+  indices = [
+    Index("book_id"),
+    Index("book_id", "category_id", unique = true),
+    Index("book_id", "updated_at"),
+    Index("category_id")
+  ],
+  foreignKeys = [
+    ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE),
+    ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["category_id"], onDelete = ForeignKey.CASCADE)
+  ]
+)
+@TypeConverters(Converters::class)
+data class BudgetEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  @ColumnInfo(name = "category_id") val categoryId: UUID?,
+  @ColumnInfo(name = "monthly_limit") val monthlyLimit: Long,
+  @ColumnInfo(name = "alert_threshold_pct") val alertThresholdPct: Int,
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+) {
+  constructor() : this(UUID.randomUUID(), UUID.randomUUID(), null, 0L, 80, Clock.System.now(), Clock.System.now(), null)
+}
+
+@Entity(
+  tableName = "autopay",
+  indices = [
+    Index("book_id"),
+    Index("book_id", "active"),
+    Index("book_id", "updated_at"),
+    Index("category_id")
+  ],
+  foreignKeys = [
+    ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE),
+    ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["category_id"], onDelete = ForeignKey.RESTRICT)
+  ]
+)
+@TypeConverters(Converters::class)
+data class AutopayEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  val name: String,
+  val amount: Long,
+  @ColumnInfo(name = "category_id") val categoryId: UUID,
+  @ColumnInfo(name = "day_of_month") val dayOfMonth: Int,
+  val active: Boolean,
+  @ColumnInfo(name = "last_logged_ym") val lastLoggedYm: String?,
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+) {
+  constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", 0L, UUID.randomUUID(), 1, true, null, Clock.System.now(), Clock.System.now(), null)
+}
+
+@Entity(
+  tableName = "ingest_keys",
+  indices = [Index("book_id")],
+  foreignKeys = [
+    ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)
+  ]
+)
+@TypeConverters(Converters::class)
+data class IngestKeyEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  @ColumnInfo(name = "key_hash") val keyHash: String,
+  val label: String,
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "last_used_at") val lastUsedAt: Instant?
+) {
+  constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", "", Clock.System.now(), null)
+}
+
+@Entity(
+  tableName = "notifications",
+  indices = [
+    Index("book_id"),
+    Index("book_id", "created_at")
+  ],
+  foreignKeys = [
+    ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)
+  ]
+)
+@TypeConverters(Converters::class)
+data class NotificationEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  val type: String,
+  val payload: String,
+  @ColumnInfo(name = "read_at") val readAt: Instant?,
+  @ColumnInfo(name = "created_at") val createdAt: Instant
+) {
+  constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", "{}", null, Clock.System.now())
+}
+
+@Entity(
+  tableName = "capture_events",
+  indices = [
+    Index("book_id"),
+    Index("book_id", "status", "created_at"),
+    Index(value = ["dedup_hash"], unique = true)
+  ],
+  foreignKeys = [
+    ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)
+  ]
+)
+@TypeConverters(Converters::class)
+data class CaptureEventEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  @ColumnInfo(name = "raw_text") val rawText: String,
+  val source: String,
+  val sender: String?,
+  val parsed: String,
+  val confidence: Float,
+  val status: String,
+  @ColumnInfo(name = "dedup_hash") val dedupHash: String,
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "reviewed_at") val reviewedAt: Instant?,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+) {
+  constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", "manual", null, "{}", 0f, "pending", "", Clock.System.now(), null)
+}
+
+@Entity(tableName = "outbox", indices = [Index("created_at")])
+@TypeConverters(Converters::class)
+data class OutboxEntry(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "entity_type") val entityType: String,
+  @ColumnInfo(name = "entity_id") val entityId: UUID,
+  val operation: String,
+  val payload: String,
+  @ColumnInfo(name = "base_remote_version") val baseRemoteVersion: Long?,
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "retry_count") val retryCount: Int
+) {
+  constructor() : this(UUID.randomUUID(), "", UUID.randomUUID(), "INSERT", "{}", null, Clock.System.now(), 0)
+}

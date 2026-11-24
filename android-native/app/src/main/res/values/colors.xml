@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- RupiBook colors matching PWA -->
+    <color name="background_dark">#0A0C11</color>
+    <color name="surface_dark">#12141A</color>
+    <color name="surface_variant_dark">#1A1D24</color>
+    <color name="accent_green">#2CE0A7</color>
+    <color name="accent_green_variant">#25C094</color>
+    <color name="on_background_dark">#F0F0F0</color>
+    <color name="on_surface_dark">#E0E0E0</color>
+    <color name="on_surface_variant_dark">#A0A0A0</color>
+    <color name="outline_dark">#33363D</color>
+    <color name="error_dark">#F44336</color>
+    <color name="warning_amber">#FFB74D</color>
+    <color name="income_green">#4CAF50</color>
+    <color name="expense_red">#EF5350</color>
+
+    <!-- Light theme (optional) -->
+    <color name="background_light">#FAFAFA</color>
+    <color name="surface_light">#FFFFFF</color>
+    <color name="surface_variant_light">#F0F0F0</color>
+    <color name="accent_green_light">#00A86B</color>
+    <color name="on_background_light">#1A1A1A</color>
+    <color name="on_surface_light">#1A1A1A</color>
+    <color name="on_surface_variant_light">#4A4A4A</color>
+    <color name="outline_light">#D0D0D0</color>
+</resources>
