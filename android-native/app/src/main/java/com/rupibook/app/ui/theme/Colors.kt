@@ -129,5 +129,5 @@ object Motion {
     val Fast: Int = 150      // Micro-interactions
     val Normal: Int = 200    // Standard transitions
     val Slow: Int = 300      // Page transitions
-    val Easing = androidx.compose.animation.core.Easing.Out
+    val Easing = androidx.compose.animation.core.FastOutSlowInEasing
 }

@@ -1,25 +1,31 @@
 package com.rupibook.app.ui.screens.dashboard
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.ArrowForwardIos
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Receipt
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -28,39 +34,6 @@ import com.rupibook.app.ui.components.PremiumButton
 import com.rupibook.app.ui.components.PremiumCard
 import com.rupibook.app.ui.components.PremiumOutlinedButton
 import com.rupibook.app.ui.components.PremiumScreen
-import com.rupibook.app.ui.theme.RupiBookTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material.icons.filled.ArrowForwardIos
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Receipt
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 fun DashboardScreen(
@@ -96,14 +69,14 @@ fun DashboardScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             fontWeight = FontWeight.Medium
           )
-          androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(top = 8.dp))
+          Spacer(modifier = Modifier.padding(top = 8.dp))
           PremiumAmountDisplay(
             amount = balance,
             isIncome = balance >= 0,
             fontSize = 56,
             showSign = false
           )
-          androidx.compose.foundation.layout.Spacer(modifier = Modifier.padding(top = 16.dp))
+          Spacer(modifier = Modifier.padding(top = 16.dp))
           
           // Quick stats row
           Row(
@@ -199,11 +172,13 @@ fun DashboardScreen(
               Box(
                 modifier = Modifier
                   .size(56.dp)
-                  .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                  .clip(RoundedCornerShape(16.dp))
                   .background(MaterialTheme.colorScheme.errorContainer),
                 contentAlignment = Alignment.Center
               ) {
-                androidx.compose.material.icons.filled.Delete(
+                Icon(
+                  imageVector = Icons.Filled.Delete,
+                  contentDescription = null,
                   modifier = Modifier.size(24.dp),
                   tint = MaterialTheme.colorScheme.error
                 )
@@ -230,12 +205,14 @@ fun DashboardScreen(
               Box(
                 modifier = Modifier
                   .size(56.dp)
-                  .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+                  .clip(RoundedCornerShape(16.dp))
                   .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center
               ) {
-                androidx.compose.material.icons.filled.Add(
-                  modifier = androidx.compose.foundation.layout.size(24.dp),
+                Icon(
+                  imageVector = Icons.Filled.Add,
+                  contentDescription = null,
+                  modifier = Modifier.size(24.dp),
                   tint = MaterialTheme.colorScheme.primary
                 )
               }
@@ -271,16 +248,18 @@ fun DashboardScreen(
             Box(
               modifier = Modifier
                 .size(48.dp)
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.primaryContainer),
               contentAlignment = Alignment.Center
             ) {
-              androidx.compose.material.icons.filled.Settings(
-                modifier = androidx.compose.foundation.layout.size(24.dp),
+              Icon(
+                  imageVector = Icons.Filled.Settings,
+                  contentDescription = null,
+                modifier = Modifier.size(24.dp),
                 tint = MaterialTheme.colorScheme.primary
               )
             }
-            androidx.compose.foundation.layout.Spacer(modifier = androidx.compose.foundation.layout.width(16.dp))
+            Spacer(modifier = Modifier.width(16.dp))
             Column(
               modifier = Modifier.weight(1f),
               verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -297,9 +276,11 @@ fun DashboardScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
               )
             }
-            androidx.compose.material.icons.filled.ArrowForwardIos(
+            Icon(
+                  imageVector = Icons.Filled.ArrowForwardIos,
+                  contentDescription = null,
               tint = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = androidx.compose.foundation.layout.size(20.dp)
+              modifier = Modifier.size(20.dp)
             )
           }
         }
@@ -318,16 +299,18 @@ fun DashboardScreen(
             Box(
               modifier = Modifier
                 .size(48.dp)
-                .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.tertiaryContainer),
               contentAlignment = Alignment.Center
             ) {
-              androidx.compose.material.icons.filled.Receipt(
-                modifier = androidx.compose.foundation.layout.size(24.dp),
+              Icon(
+                  imageVector = Icons.Filled.Receipt,
+                  contentDescription = null,
+                modifier = Modifier.size(24.dp),
                 tint = MaterialTheme.colorScheme.tertiary
               )
             }
-            androidx.compose.foundation.layout.Spacer(modifier = androidx.compose.foundation.layout.width(16.dp))
+            Spacer(modifier = Modifier.width(16.dp))
             Column(
               modifier = Modifier.weight(1f),
               verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -344,9 +327,11 @@ fun DashboardScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
               )
             }
-            androidx.compose.material.icons.filled.ArrowForwardIos(
+            Icon(
+                  imageVector = Icons.Filled.ArrowForwardIos,
+                  contentDescription = null,
               tint = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = androidx.compose.foundation.layout.size(20.dp)
+              modifier = Modifier.size(20.dp)
             )
           }
         }

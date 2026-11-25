@@ -33,6 +33,14 @@ dist/
 build/
 out/
 
+# Android / Gradle (caches, machine settings, built apps, signing keys)
+.gradle/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
 # ── Environment / Secrets ─────────────────────────────────────────────────────
 .env
 .env.local
