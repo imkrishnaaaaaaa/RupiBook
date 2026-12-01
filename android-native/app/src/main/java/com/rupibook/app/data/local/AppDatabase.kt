@@ -22,9 +22,11 @@ import com.rupibook.app.data.local.entity.*
     IngestKeyEntity::class,
     NotificationEntity::class,
     CaptureEventEntity::class,
-    OutboxEntry::class
+    OutboxEntry::class,
+    CreditScoreEntity::class,
+    SettingEntity::class
   ],
-  version = 1,
+  version = 2,
   exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -42,6 +44,8 @@ abstract class AppDatabase : RoomDatabase() {
   abstract fun notificationDao(): NotificationDao
   abstract fun captureEventDao(): CaptureEventDao
   abstract fun outboxDao(): OutboxDao
+  abstract fun mirrorDao(): com.rupibook.app.data.local.dao.MirrorDao
+  abstract fun localDao(): com.rupibook.app.data.local.dao.LocalDao
 
   companion object {
     @Volatile private var INSTANCE: AppDatabase? = null
@@ -53,7 +57,10 @@ abstract class AppDatabase : RoomDatabase() {
           AppDatabase::class.java,
           "rupibook.db"
         )
-          .fallbackToDestructiveMigration()
+          // Version 1 only ever held demo or server copies, so wiping it is safe.
+          // From version 2 the phone holds rows not yet uploaded. Every later version bump needs a
+          // Migration or an AutoMigration, or the app stops at start instead of losing data.
+          .fallbackToDestructiveMigrationFrom(true, 1)
           .build()
         INSTANCE = instance
         instance

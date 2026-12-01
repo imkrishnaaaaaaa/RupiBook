@@ -1,0 +1,458 @@
+package com.rupibook.app.ui.screens
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rupibook.app.RupiBookApplication
+import com.rupibook.app.data.local.entity.AccountEntity
+import com.rupibook.app.data.local.entity.CreditScoreEntity
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
+import com.rupibook.app.ui.theme.Motion
+import com.rupibook.app.domain.model.AccountType
+import com.rupibook.app.ui.components.ChipRail
+import com.rupibook.app.ui.components.EmptyNote
+import com.rupibook.app.ui.components.FieldLabel
+import com.rupibook.app.ui.components.IconButton
+import com.rupibook.app.ui.components.InputBox
+import com.rupibook.app.ui.components.PrimaryButton
+import com.rupibook.app.ui.components.RCard
+import com.rupibook.app.ui.components.SectionTitle
+import com.rupibook.app.ui.components.ToastState
+import com.rupibook.app.ui.components.WhenPicker
+import com.rupibook.app.ui.components.money
+import com.rupibook.app.ui.components.safeLaunch
+import com.rupibook.app.ui.components.pressable
+import com.rupibook.app.ui.theme.Radius
+import com.rupibook.app.ui.theme.RupiType
+import com.rupibook.app.ui.theme.Space
+import com.rupibook.app.ui.theme.rupi
+import com.rupibook.app.work.ReminderWorker
+import kotlinx.coroutines.launch
+import kotlinx.datetime.Clock
+import kotlinx.datetime.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.UUID
+
+private val TYPES = listOf(AccountType.BANK, AccountType.CREDIT_CARD, AccountType.WALLET, AccountType.CASH)
+private fun AccountType.label() = when (this) {
+  AccountType.BANK -> "Bank"; AccountType.CREDIT_CARD -> "Credit card"; AccountType.WALLET, AccountType.UPI -> "Wallet"
+  AccountType.CASH -> "Cash in hand"; AccountType.OTHER -> "Other"
+}
+private fun AccountType.icon() = when (this) {
+  AccountType.BANK -> Icons.Rounded.AccountBalance; AccountType.CREDIT_CARD -> Icons.Rounded.CreditCard
+  AccountType.CASH -> Icons.Rounded.Payments; else -> Icons.Rounded.AccountBalanceWallet
+}
+fun mask(n: String?): String? = n?.takeIf { it.isNotBlank() }?.let { "xx" + it.takeLast(4) }
+
+/** Start of the current card bill cycle: the last bill day on or before today. */
+fun cycleStart(billDay: Int, today: LocalDate): LocalDate {
+  fun on(m: YearMonth) = m.atDay(minOf(billDay, m.lengthOfMonth()))
+  val thisMonth = on(YearMonth.from(today))
+  return if (today.isAfter(thisMonth)) thisMonth.plusDays(1) else on(YearMonth.from(today).minusMonths(1)).plusDays(1)
+}
+
+@Composable
+fun MoneyScreen(data: BookData, contentPadding: PaddingValues, onEditAccount: (AccountEntity?) -> Unit, onEditScore: (CreditScoreEntity?) -> Unit) {
+  val c = rupi
+  val money = RupiBookApplication.instance.container.money
+  val scoresFlow = remember { money.scores() }
+  val scoresLoaded by scoresFlow.collectAsStateWithLifecycle(null)
+  val scores = scoresLoaded ?: emptyList()
+  val settingsFlow = remember { money.settings() }
+  val settings by settingsFlow.collectAsStateWithLifecycle(emptyList())
+  val scope = rememberCoroutineScope()
+  val today = LocalDate.now(zone)
+  val month = YearMonth.from(today)
+
+  LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    if (!data.loaded || scoresLoaded == null) {
+      item { com.rupibook.app.ui.components.Skeleton(220.dp, Modifier.padding(start = Space.lg, end = Space.lg, top = Space.lg)) }
+      item { com.rupibook.app.ui.components.Skeleton(160.dp, Modifier.padding(start = Space.lg, end = Space.lg, top = Space.xl)) }
+      return@LazyColumn
+    }
+    item {
+      Row(Modifier.padding(end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+        SectionTitle("Accounts", Modifier.weight(1f))
+        IconButton(Icons.Rounded.Add, "Add account", { onEditAccount(null) }, tint = c.brand)
+      }
+    }
+    if (data.accounts.isEmpty()) item { EmptyNote("No accounts yet", "Add your bank accounts, cards and wallets. Then each expense can say where the money came from.") }
+    item {
+      if (data.accounts.isNotEmpty()) RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(vertical = Space.sm)) {
+        data.accounts.forEach { a ->
+          val spent = data.spending.filter { it.accountId == a.id && YearMonth.from(it.spentAt.localDate()) == month }.sumOf { it.amount }
+          Row(Modifier.fillMaxWidth().pressable({ onEditAccount(a) }).padding(horizontal = Space.lg, vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
+            // Cash has no bank, so it keeps its icon. Every other account gets its bank's colour badge.
+            if (a.type == AccountType.CASH) Box(Modifier.size(40.dp).clip(CircleShape).background(c.brandTint), contentAlignment = Alignment.Center) {
+              Icon(a.type.icon(), contentDescription = a.type.label(), tint = c.brand, modifier = Modifier.size(20.dp))
+            } else com.rupibook.app.ui.components.BankBadge(a.name, a.bankName)
+            Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
+              Text(a.name, style = RupiType.bodyStrong, color = c.text1)
+              Text(listOfNotNull(a.type.label(), a.bankName, mask(a.number)).joinToString(", "), style = RupiType.caption, color = c.text2)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+              Text(money(spent), style = RupiType.money, color = c.text1)
+              Text("this month", style = RupiType.caption, color = c.text3)
+            }
+          }
+        }
+      }
+    }
+
+    val cards = data.accounts.filter { it.type == AccountType.CREDIT_CARD }
+    if (cards.isNotEmpty()) {
+      item { SectionTitle("Credit cards", Modifier.padding(top = Space.lg)) }
+      cards.forEach { card ->
+        item(key = "card-${card.id}") {
+          val start = card.billDay?.let { cycleStart(it, today) } ?: month.atDay(1)
+          val used = data.spending.filter { it.accountId == card.id && !it.spentAt.localDate().isBefore(start) }.sumOf { it.amount }
+          RCard(Modifier.padding(start = Space.lg, end = Space.lg, bottom = Space.md).fillMaxWidth()) {
+            Row {
+              Text(card.name, style = RupiType.bodyStrong, color = c.text1, modifier = Modifier.weight(1f))
+              Text(money(used) + (card.creditLimit?.let { " of ${money(it, whole = true)}" } ?: ""), style = RupiType.money, color = c.text2)
+            }
+            card.creditLimit?.takeIf { it > 0 }?.let { limit ->
+              val f = used.toFloat() / limit
+              Box(Modifier.padding(vertical = Space.sm).fillMaxWidth().height(8.dp).clip(CircleShape).background(c.surface3)) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(f.coerceIn(0f, 1f)).clip(CircleShape).background(when { f >= 0.5f -> c.danger; f >= 0.3f -> c.warning; else -> c.brand }))
+              }
+              // Banks and bureaus read under 30 percent use as healthy.
+              Text("${(f * 100).toInt()}% used this cycle. Under 30% helps your credit score.", style = RupiType.caption, color = c.text2)
+            }
+            Text(
+              listOfNotNull(
+                "Cycle from ${start.format(DateTimeFormatter.ofPattern("d MMM"))}",
+                card.billDay?.let { "bill on day $it" }, card.dueDay?.let { "due on day $it" },
+              ).joinToString(", "),
+              style = RupiType.caption, color = c.text3, modifier = Modifier.padding(top = Space.xs),
+            )
+          }
+        }
+      }
+    }
+
+    item {
+      Row(Modifier.padding(top = Space.lg, end = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+        SectionTitle("Credit score", Modifier.weight(1f))
+        IconButton(Icons.Rounded.Add, "Add score", { onEditScore(null) }, tint = c.brand)
+      }
+    }
+    item {
+      RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) {
+        val latest = scores.firstOrNull()
+        if (latest == null) {
+          Text("No score yet", style = RupiType.bodyStrong, color = c.text1)
+          Text("Tap + to add your CIBIL score. The app keeps the history and draws your trend.", style = RupiType.caption, color = c.text2)
+        } else {
+          val change = scores.getOrNull(1)?.let { latest.score - it.score }
+          Row(verticalAlignment = Alignment.Bottom) {
+            Text(latest.score.toString(), style = RupiType.hero, color = c.text1)
+            change?.let { Text((if (it >= 0) " +$it" else " $it"), style = RupiType.bodyStrong, color = if (it >= 0) c.brand else c.danger, modifier = Modifier.padding(bottom = Space.sm)) }
+          }
+          Text("${latest.bureau}, ${latest.checkedAt.localDate().format(DateTimeFormatter.ofPattern("d MMM yyyy"))}", style = RupiType.caption, color = c.text2)
+          ScoreChart(scores.reversed())
+          FieldLabel("History, tap to edit", edge = 0.dp)
+          scores.forEachIndexed { i, sc ->
+            val diff = scores.getOrNull(i + 1)?.let { sc.score - it.score }
+            Row(Modifier.fillMaxWidth().pressable({ onEditScore(sc) }).padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+              Column(Modifier.weight(1f)) {
+                Text(sc.checkedAt.localDate().format(DateTimeFormatter.ofPattern("d MMM yyyy")), style = RupiType.body, color = c.text1)
+                Text(sc.bureau + (sc.note.takeIf { it.isNotBlank() }?.let { ", $it" } ?: ""), style = RupiType.caption, color = c.text3)
+              }
+              diff?.takeIf { it != 0 }?.let { Text(if (it > 0) "+$it" else "$it", style = RupiType.caption, color = if (it > 0) c.brand else c.danger, modifier = Modifier.padding(end = Space.md)) }
+              Text(sc.score.toString(), style = RupiType.bodyStrong, color = c.text1)
+            }
+          }
+        }
+      }
+    }
+
+    item { SectionTitle("Investments", Modifier.padding(top = Space.lg)) }
+    item {
+      RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) {
+        Text("SIPs, FDs, RDs and bonds", style = RupiType.bodyStrong, color = c.text1)
+        Text("Coming next: each with its payout schedule, maturity and returns.", style = RupiType.caption, color = c.text2)
+      }
+    }
+  }
+}
+
+/**
+ * Score over time, oldest on the left. Tap or slide to see one reading: a bubble shows its
+ * score, date, change and note. Readings with a note have a ring, so they invite a tap.
+ */
+@Composable
+private fun ScoreChart(scores: List<CreditScoreEntity>) {
+  val c = rupi
+  val tm = rememberTextMeasurer()
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  val vals = scores.map { it.score }
+  // Round the range out to tens so the side labels read cleanly, like 740 and 780.
+  val lo = (vals.min() - 5) / 10 * 10
+  val hi = ((vals.max() + 14) / 10 * 10).coerceAtLeast(lo + 20)
+  val label = RupiType.micro.copy(color = c.text3)
+  val fmt = DateTimeFormatter.ofPattern("MMM ''yy")
+  val anim = remember { Animatable(0f) }
+  LaunchedEffect(vals) { anim.snapTo(0f); anim.animateTo(1f, tween(Motion.PAGE + 500, easing = Motion.EaseOut)) }
+  var selected by remember(scores) { mutableStateOf<Int?>(null) }
+  var widthPx by remember { mutableStateOf(0f) }
+  // Bubble on top, plot below it. Same numbers are used for drawing and for finding the touched point.
+  val bubbleSpace = 76.dp
+  val left = with(density) { 36.dp.toPx() }; val right = with(density) { 12.dp.toPx() }
+  fun xOf(i: Int): Float { val w = widthPx - left - right; return left + if (vals.size == 1) w / 2 else w * i / (vals.size - 1) }
+  fun nearest(x: Float) = vals.indices.minBy { kotlin.math.abs(xOf(it) - x) }
+
+  androidx.compose.foundation.layout.BoxWithConstraints(Modifier.padding(top = Space.md).fillMaxWidth()) {
+    Canvas(
+      Modifier.padding(top = bubbleSpace).fillMaxWidth().height(150.dp)
+        .onSizeChanged { widthPx = it.width.toFloat() }
+        .pointerInput(scores) { detectTapGestures { o -> selected = nearest(o.x).takeIf { it != selected } } }
+        .pointerInput(scores) {
+          detectHorizontalDragGestures(onDragStart = { selected = nearest(it.x) }) { change, _ -> change.consume(); selected = nearest(change.position.x) }
+        },
+    ) {
+      val top = 8.dp.toPx(); val bottom = 24.dp.toPx(); val h = size.height - top - bottom
+      fun y(v: Int) = top + h - h * (v - lo) / (hi - lo).toFloat()
+      listOf(lo, (lo + hi) / 2, hi).forEach { g ->
+        drawLine(c.line, Offset(left, y(g)), Offset(size.width - right, y(g)), 2f)
+        val t = tm.measure(g.toString(), label)
+        drawText(t, topLeft = Offset(0f, y(g) - t.size.height / 2))
+      }
+      val pts = vals.indices.map { Offset(xOf(it), y(vals[it])) }
+      selected?.let { i -> drawLine(c.text3, Offset(pts[i].x, top), Offset(pts[i].x, size.height - bottom), 2f,
+        pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 6f))) }
+      if (pts.size > 1) {
+        val p = Path().apply { pts.forEachIndexed { i, o -> if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }
+        clipRect(right = left + (size.width - left - right) * anim.value + 1f) { drawPath(p, c.brand, style = Stroke(5f, cap = StrokeCap.Round)) }
+      }
+      pts.forEachIndexed { i, o ->
+        val big = i == selected || (selected == null && i == pts.lastIndex)
+        if (scores[i].note.isNotBlank()) drawCircle(c.brand, if (big) 17f else 12f, o, style = Stroke(2.5f))
+        drawCircle(c.surface, if (big) 11f else 8f, o)
+        drawCircle(c.brand, if (big) 8f else 5f, o)
+      }
+      // Dates under the first, middle and last points, so long histories stay readable.
+      vals.indices.filter { it == 0 || it == vals.lastIndex || it == vals.lastIndex / 2 }.distinct().forEach { i ->
+        val t = tm.measure(scores[i].checkedAt.localDate().format(fmt), label)
+        val tx = (pts[i].x - t.size.width / 2).coerceIn(left - 8.dp.toPx(), size.width - t.size.width)
+        drawText(t, topLeft = Offset(tx, size.height - t.size.height))
+      }
+    }
+
+    val i = selected
+    if (i == null) {
+      Text("Tap or slide on the chart to see each reading and its note.", style = RupiType.caption, color = c.text3,
+        modifier = Modifier.padding(top = Space.lg, end = Space.lg))
+    } else {
+      val sc = scores[i]
+      val diff = scores.getOrNull(i - 1)?.let { sc.score - it.score }
+      val bubbleW = 200.dp
+      val x = with(density) { xOf(i).toDp() } - bubbleW / 2
+      Column(
+        Modifier.offset(x = x.coerceIn(0.dp, (maxWidth - bubbleW).coerceAtLeast(0.dp))).width(bubbleW)
+          .shadow(8.dp, RoundedCornerShape(Radius.control)).clip(RoundedCornerShape(Radius.control))
+          .background(if (c.isDark) c.surface3 else c.surface).padding(horizontal = Space.md, vertical = Space.sm),
+      ) {
+        Row(verticalAlignment = Alignment.Bottom) {
+          Text(sc.score.toString(), style = RupiType.title, color = c.text1)
+          diff?.takeIf { it != 0 }?.let { Text(if (it > 0) "  +$it" else "  $it", style = RupiType.caption, color = if (it > 0) c.brand else c.danger) }
+        }
+        Text("${sc.bureau}, ${sc.checkedAt.localDate().format(DateTimeFormatter.ofPattern("d MMM yyyy"))}", style = RupiType.caption, color = c.text2)
+        if (sc.note.isNotBlank()) Text(sc.note, style = RupiType.caption, color = c.text1, maxLines = 2,
+          overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(top = Space.xs))
+      }
+    }
+  }
+}
+
+/** Add or edit one account. Bank fields show for banks, limit and bill days for cards. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AccountSheet(existing: AccountEntity?, toast: ToastState, onClose: () -> Unit) {
+  val c = rupi
+  val money = RupiBookApplication.instance.container.money
+  val scope = rememberCoroutineScope()
+  val a = existing
+  var type by remember { mutableStateOf(a?.type ?: AccountType.BANK) }
+  var name by remember { mutableStateOf(a?.name ?: "") }
+  var bank by remember { mutableStateOf(a?.bankName ?: "") }
+  var number by remember { mutableStateOf(a?.number ?: "") }
+  var ifsc by remember { mutableStateOf(a?.ifsc ?: "") }
+  var customer by remember { mutableStateOf(a?.customerId ?: "") }
+  var limit by remember { mutableStateOf(a?.creditLimit?.let { (it / 100).toString() } ?: "") }
+  var bill by remember { mutableStateOf(a?.billDay?.toString() ?: "") }
+  var due by remember { mutableStateOf(a?.dueDay?.toString() ?: "") }
+  fun day(s: String) = s.toIntOrNull()?.takeIf { it in 1..31 }
+  // One id per sheet, so a double tap on Save updates one account instead of making two.
+  val newId = remember { UUID.randomUUID() }
+  var busy by remember { mutableStateOf(false) }
+
+  ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface,
+    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
+    Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(bottom = Space.lg)) {
+      Text(if (a == null) "Add account" else "Edit account", style = RupiType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+      FieldLabel("Type", required = true)
+      ChipRail(TYPES, { it == type }, { it.label() }, { type = it })
+      Text(
+        when (type) {
+          AccountType.BANK -> "A savings or salary account. Money leaves it by UPI, debit card or transfer."
+          AccountType.CREDIT_CARD -> "A credit card. Spends here are paid later through the card bill."
+          AccountType.CASH -> "The notes and coins in your wallet. Pick it as Paid from when you pay in cash."
+          else -> "App balances like Paytm, Amazon Pay or a metro card."
+        },
+        style = RupiType.caption, color = c.text2, modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.sm),
+      )
+      Column(Modifier.padding(horizontal = Space.lg), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+        FieldLabel("Name", required = true, edge = 0.dp)
+        InputBox(name, { name = it }, "Like HDFC Savings")
+        if (type == AccountType.BANK || type == AccountType.CREDIT_CARD) {
+          InputBox(bank, { bank = it }, "Bank name")
+          InputBox(number, { number = it.filter(Char::isLetterOrDigit) }, if (type == AccountType.BANK) "Account number" else "Card last 4 digits", number = true)
+        }
+        if (type == AccountType.BANK) {
+          InputBox(ifsc, { ifsc = it.uppercase().take(11) }, "IFSC code")
+          InputBox(customer, { customer = it }, "Customer ID")
+        }
+        if (type == AccountType.CREDIT_CARD) {
+          InputBox(limit, { limit = it.filter(Char::isDigit) }, "Credit limit in rupees", number = true)
+          Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            InputBox(bill, { bill = it.filter(Char::isDigit).take(2) }, "Bill day", Modifier.weight(1f), number = true)
+            InputBox(due, { due = it.filter(Char::isDigit).take(2) }, "Due day", Modifier.weight(1f), number = true)
+          }
+        }
+        Spacer(Modifier.height(Space.sm))
+        PrimaryButton(if (name.isBlank()) "Enter a name" else "Save account", enabled = name.isNotBlank() && !busy, loading = busy, onClick = {
+          if (busy) return@PrimaryButton
+          busy = true
+          scope.safeLaunch(toast, finally = { busy = false }) {
+            val now = Clock.System.now()
+            val base = a ?: AccountEntity(newId, UUID.randomUUID(), "", type, "INR", 0, false, now, now, null)
+            money.saveAccount(base.copy(
+              name = name.trim(), type = type, bankName = bank.trim().ifEmpty { null }, number = number.ifEmpty { null },
+              ifsc = ifsc.ifEmpty { null }, customerId = customer.trim().ifEmpty { null },
+              creditLimit = limit.toLongOrNull()?.takeIf { it > 0 }?.times(100), billDay = day(bill), dueDay = day(due),
+            ))
+            toast.show("Saved ${name.trim()}")
+            onClose()
+          }
+        })
+        var askDelete by remember { mutableStateOf(false) }
+        if (a != null) Text("Delete account", style = RupiType.bodyStrong, color = c.danger,
+          modifier = Modifier.pressable({ askDelete = true }).padding(vertical = Space.md))
+        if (askDelete && a != null) com.rupibook.app.ui.components.ConfirmDialog(
+          "Delete ${a.name}?", "Expenses paid from it stay, without an account.", "Delete",
+          { scope.safeLaunch(toast) { money.deleteAccount(a); toast.show("Deleted ${a.name}"); onClose() } }, { askDelete = false })
+      }
+    }
+  }
+}
+
+/** Add one credit score reading. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScoreSheet(existing: CreditScoreEntity?, toast: ToastState, onClose: () -> Unit) {
+  val c = rupi
+  val money = RupiBookApplication.instance.container.money
+  val scope = rememberCoroutineScope()
+  var score by remember { mutableStateOf(existing?.score?.toString() ?: "") }
+  var bureau by remember { mutableStateOf(existing?.bureau ?: "CIBIL") }
+  var at by remember { mutableStateOf(existing?.checkedAt?.toEpochMilliseconds()) }
+  var note by remember { mutableStateOf(existing?.note ?: "") }
+  val n = score.toIntOrNull()
+  val ok = n != null && n in 300..900
+  var busy by remember { mutableStateOf(false) }
+  ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface,
+    shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
+    Column(Modifier.navigationBarsPadding().imePadding().padding(bottom = Space.lg)) {
+      Text(if (existing == null) "Add credit score" else "Edit credit score", style = RupiType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+      FieldLabel("Score", required = true)
+      InputBox(score, { score = it.filter(Char::isDigit).take(3) }, "Between 300 and 900", Modifier.padding(horizontal = Space.lg), number = true)
+      FieldLabel("Bureau")
+      ChipRail(listOf("CIBIL", "Experian", "Equifax", "CRIF"), { it == bureau }, { it }, { bureau = it })
+      FieldLabel("Checked on")
+      WhenPicker(at, { at = it })
+      Text("For an older score, tap the date. Tap the month name at the top of the calendar to jump to another year.",
+        style = RupiType.caption, color = c.text3, modifier = Modifier.padding(start = Space.lg, end = Space.lg, top = Space.sm))
+      FieldLabel("Note")
+      InputBox(note, { note = it }, "Like: after closing old card", Modifier.padding(horizontal = Space.lg))
+      Text("CIBIL gives one free full report a year on cibil.com. Many bank and credit apps show a free score more often.",
+        style = RupiType.caption, color = c.text3, modifier = Modifier.padding(Space.lg))
+      PrimaryButton(if (ok) "Save score" else "Enter a score from 300 to 900", enabled = ok && !busy, loading = busy, modifier = Modifier.padding(horizontal = Space.lg), onClick = {
+        if (busy) return@PrimaryButton
+        busy = true
+        scope.safeLaunch(toast, finally = { busy = false }) {
+          val whenAt = Instant.fromEpochMilliseconds(at ?: System.currentTimeMillis())
+          if (existing == null) money.addScore(n!!, bureau, whenAt, note.trim())
+          else money.updateScore(existing.copy(score = n!!, bureau = bureau, checkedAt = whenAt, note = note.trim()))
+          toast.show("Saved score $n"); onClose()
+        }
+      })
+      if (existing != null) Text("Delete this reading", style = RupiType.bodyStrong, color = c.danger,
+        modifier = Modifier.padding(horizontal = Space.lg).pressable({
+          scope.launch {
+            money.deleteScore(existing)
+            toast.show("Deleted score ${existing.score}", "Undo" to { money.restoreScore(existing) })
+            onClose()
+          }
+        }).padding(vertical = Space.md))
+    }
+  }
+}

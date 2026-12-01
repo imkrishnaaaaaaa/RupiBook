@@ -3,7 +3,6 @@ package com.rupibook.app
 import android.app.Application
 import androidx.lifecycle.LifecycleObserver
 import androidx.lifecycle.OnLifecycleEvent
-import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -24,7 +23,7 @@ class RupiBookApplication : Application() {
   override fun onCreate() {
     super.onCreate()
     instance = this
-    container = AppContainer(this, ProcessLifecycleOwner.get())
+    container = AppContainer(this)
     schedulePeriodicSync()
   }
 
@@ -37,6 +36,10 @@ class RupiBookApplication : Application() {
       .setConstraints(constraints)
       .build()
 
+    WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+      "rupibook_reminders", ExistingPeriodicWorkPolicy.KEEP,
+      PeriodicWorkRequestBuilder<com.rupibook.app.work.ReminderWorker>(1, TimeUnit.DAYS).build(),
+    )
     WorkManager.getInstance(this).enqueueUniquePeriodicWork(
       "rupibook_sync",
       ExistingPeriodicWorkPolicy.KEEP,

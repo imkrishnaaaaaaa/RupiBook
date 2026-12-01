@@ -1,97 +1,94 @@
 #!/usr/bin/env bash
-# Database backup script for RupiBook
-# Run this before ANY schema migration
-# Usage: ./backup_db.sh [DB_PASSWORD]
+# Database backup script for RupiBook. Run it before any schema migration.
+#
+# Usage:
+#   SUPABASE_POOLER_HOST=aws-0-<region>.pooler.supabase.com ./backup_db.sh
+#
+# The host comes from the Supabase dashboard: Connect, Session pooler.
+# The password is asked for with hidden typing. It is never a command argument,
+# because arguments are saved in the shell history file.
+# Needs pg_dump and psql: brew install libpq
 
 set -euo pipefail
 
 PROJECT_REF="isqvbtclykhixguxtlkd"
-DB_HOST="db.${PROJECT_REF}.supabase.co"
+# The direct host (db.<ref>.supabase.co) has only an IPv6 address, and many home
+# networks have no IPv6. The session pooler works over normal IPv4.
+DB_HOST="${SUPABASE_POOLER_HOST:-}"
 DB_PORT="5432"
 DB_NAME="postgres"
-DB_USER="postgres"
+DB_USER="postgres.${PROJECT_REF}"
+
+# Homebrew installs libpq without adding it to PATH.
+for dir in /opt/homebrew/opt/libpq/bin /usr/local/opt/libpq/bin; do
+  [ -d "$dir" ] && PATH="$dir:$PATH"
+done
+
+for tool in psql pg_dump; do
+  if ! command -v "$tool" >/dev/null 2>&1; then
+    echo "ERROR: $tool is not installed. Run: brew install libpq"
+    exit 1
+  fi
+done
+
+if [ -z "$DB_HOST" ]; then
+  echo "ERROR: set SUPABASE_POOLER_HOST first (Supabase dashboard, Connect, Session pooler)."
+  echo "Example: SUPABASE_POOLER_HOST=aws-0-ap-south-1.pooler.supabase.com ./backup_db.sh"
+  exit 1
+fi
 
 TIMESTAMP=$(date +%F_%H-%M-%S)
-BACKUP_DIR="$(dirname "$0")"
+BACKUP_DIR="$(cd "$(dirname "$0")" && pwd)"
 SQL_FILE="${BACKUP_DIR}/rupibook_backup_${TIMESTAMP}.sql"
 CSV_DIR="${BACKUP_DIR}/csv/${TIMESTAMP}"
 
 echo "=== RupiBook Database Backup ==="
 echo "Project: ${PROJECT_REF}"
+echo "Host: ${DB_HOST}"
 echo "Timestamp: ${TIMESTAMP}"
 echo ""
 
-# Get password
-if [ $# -eq 1 ]; then
-  DB_PASSWORD="$1"
-else
-  echo "Enter Supabase DB password (set during project creation):"
-  read -s DB_PASSWORD
+if [ -z "${SUPABASE_DB_PASSWORD:-}" ]; then
+  echo "Enter the Supabase database password (typing is hidden):"
+  read -rs SUPABASE_DB_PASSWORD
   echo ""
 fi
-
-if [ -z "${DB_PASSWORD}" ]; then
+if [ -z "${SUPABASE_DB_PASSWORD}" ]; then
   echo "ERROR: Password required"
   exit 1
 fi
-
-export PGPASSWORD="${DB_PASSWORD}"
+export PGPASSWORD="${SUPABASE_DB_PASSWORD}"
+PSQL=(psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" -v ON_ERROR_STOP=1)
 
 echo "1. Testing connection..."
-if command -v pg_isready >/dev/null 2>&1; then
-  pg_isready -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" || {
-    echo "ERROR: Cannot connect to database"
-    exit 1
-  }
-else
-  # Fallback: test with psql
-  psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" -c "SELECT 1" >/dev/null 2>&1 || {
-    echo "ERROR: Cannot connect to database (psql test failed)"
-    exit 1
-  }
-fi
+# The real error is shown, so a wrong password, host or network can be told apart.
+"${PSQL[@]}" -c "SELECT 1" >/dev/null
 
 echo "2. Full SQL dump (schema + data)..."
 pg_dump -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" \
-  --verbose --no-password --format=plain \
-  > "${SQL_FILE}"
-
+  --no-password --format=plain > "${SQL_FILE}"
 echo "   Saved: ${SQL_FILE}"
 echo "   Size: $(du -h "${SQL_FILE}" | cut -f1)"
 
 echo "3. CSV export per table..."
 mkdir -p "${CSV_DIR}"
-
-TABLES=(
-  "books"
-  "categories"
-  "sources"
-  "payment_modes"
-  "expenses"
-  "budgets"
-  "autopay"
-  "ingest_keys"
-  "notifications"
-)
-
+TABLES=(books categories sources payment_modes expenses budgets autopay ingest_keys notifications)
 for TABLE in "${TABLES[@]}"; do
   echo "   Exporting ${TABLE}..."
-  psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" \
-    -c "\copy (SELECT * FROM public.${TABLE}) TO '${CSV_DIR}/${TABLE}.csv' WITH CSV HEADER"
+  "${PSQL[@]}" -c "\copy (SELECT * FROM public.${TABLE}) TO '${CSV_DIR}/${TABLE}.csv' WITH CSV HEADER"
 done
-
 echo "   CSV files in: ${CSV_DIR}"
 
 echo "4. Verifying backup..."
-TABLE_COUNT=$(psql -h "${DB_HOST}" -p "${DB_PORT}" -U "${DB_USER}" -d "${DB_NAME}" -t -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';")
+TABLE_COUNT=$("${PSQL[@]}" -t -c "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public';")
+EXPENSE_COUNT=$("${PSQL[@]}" -t -c "SELECT count(*) FROM public.expenses;")
 echo "   Tables in DB: ${TABLE_COUNT}"
+echo "   Expenses in DB: ${EXPENSE_COUNT}"
+echo "   Expense rows in CSV: $(( $(wc -l < "${CSV_DIR}/expenses.csv") - 1 ))"
 
 echo ""
 echo "=== Backup Complete ==="
 echo "SQL: ${SQL_FILE}"
 echo "CSV: ${CSV_DIR}/"
 echo ""
-echo "To restore on a new project:"
-echo "  psql -h <new-host> -U postgres -d postgres -f ${SQL_FILE}"
-echo ""
-echo "IMPORTANT: Store the SQL file securely. It contains all your data."
+echo "These files hold all your data. They stay out of git (.gitignore covers *.csv and backups/*.sql)."

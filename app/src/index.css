@@ -24,16 +24,16 @@
   /* Text */
   --text-1: #16181d;
   --text-2: #565d68;
-  --text-3: #8a919c;
+  --text-3: #686e79; /* 4.7 to 1 on the page, the minimum for small text is 4.5 */
 
   /* Brand — deepened mint for light surfaces */
-  --brand: #0c9f76;
-  --brand-strong: #06795a;
+  --brand: #06795a; /* 5.0 to 1 as text, 5.4 with white text on it */
+  --brand-strong: #05664c;
   --brand-tint: rgb(12 159 118 / 0.10);
   --on-brand: #ffffff;
 
   /* Semantic */
-  --danger: #d33b45;
+  --danger: #c0313b;
   --danger-tint: rgb(211 59 69 / 0.10);
   --warning: #b97a0a;
   --warning-tint: rgb(185 122 10 / 0.12);
@@ -64,7 +64,7 @@
 
   --text-1: #f0f2f5;
   --text-2: #9ba2ae;
-  --text-3: #5d6470;
+  --text-3: #838a97; /* 5.6 to 1 on the dark page */
 
   --brand: #2ce0a7;
   --brand-strong: #6ff0cc;

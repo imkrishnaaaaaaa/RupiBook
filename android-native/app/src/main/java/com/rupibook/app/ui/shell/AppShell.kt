@@ -1,0 +1,189 @@
+package com.rupibook.app.ui.shell
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.AddCircle
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rupibook.app.RupiBookApplication
+import com.rupibook.app.data.SyncState
+import com.rupibook.app.data.local.entity.AccountEntity
+import com.rupibook.app.data.local.entity.ExpenseEntity
+import com.rupibook.app.data.session.Session
+import com.rupibook.app.ui.components.IconButton
+import com.rupibook.app.ui.components.ToastHost
+import com.rupibook.app.ui.components.ToastState
+import com.rupibook.app.ui.components.during
+import com.rupibook.app.ui.components.pressable
+import com.rupibook.app.ui.screens.AccountSheet
+import com.rupibook.app.ui.screens.AddScreen
+import com.rupibook.app.ui.screens.ExpenseSheet
+import com.rupibook.app.ui.screens.InboxScreen
+import com.rupibook.app.ui.screens.MoneyScreen
+import com.rupibook.app.ui.screens.ScoreSheet
+import com.rupibook.app.ui.screens.SearchScreen
+import com.rupibook.app.ui.screens.SettingsScreen
+import com.rupibook.app.ui.screens.StatsScreen
+import com.rupibook.app.ui.screens.rememberBookData
+import com.rupibook.app.ui.theme.Motion
+import com.rupibook.app.ui.theme.RupiType
+import com.rupibook.app.ui.theme.Space
+import com.rupibook.app.ui.theme.ThemeMode
+import com.rupibook.app.ui.theme.rupi
+import kotlinx.coroutines.launch
+
+private data class Tab(val label: String, val icon: ImageVector)
+private val TABS = listOf(Tab("Stats", Icons.Rounded.BarChart), Tab("Add", Icons.Rounded.AddCircle), Tab("My Money", Icons.Rounded.AccountBalanceWallet))
+private enum class Overlay { SETTINGS, INBOX, SEARCH }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
+  val c = rupi
+  val f = RupiBookApplication.instance.container.finance
+  val money = RupiBookApplication.instance.container.money
+  val data = rememberBookData(session.bookId)
+  val pager = rememberPagerState { TABS.size }
+  val scope = rememberCoroutineScope()
+  val toast = remember { ToastState() }
+  var editing by remember { mutableStateOf<ExpenseEntity?>(null) }
+  // Wrapped so "new account" (null inside) is different from "sheet closed" (null outside).
+  var account by remember { mutableStateOf<Pair<AccountEntity?, Unit>?>(null) }
+  // Same wrapping as account: Pair(null, Unit) means a new score, null means closed.
+  var score by remember { mutableStateOf<Pair<com.rupibook.app.data.local.entity.CreditScoreEntity?, Unit>?>(null) }
+  var overlay by remember { mutableStateOf<Overlay?>(null) }
+  val sync by f.syncState.collectAsStateWithLifecycle()
+  val notesFlow = remember(session.bookId) { money.notes() }
+  val notes by notesFlow.collectAsStateWithLifecycle(emptyList())
+  val unread = notes.count { it.readAt == null }
+  val open: (ExpenseEntity) -> Unit = { editing = it }
+
+
+  Box(Modifier.fillMaxSize().background(c.bg)) {
+    Column(Modifier.fillMaxSize()) {
+      Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+        Text(if (pager.currentPage == 0) "RupiBook" else TABS[pager.currentPage].label, style = RupiType.title, color = c.text1, modifier = Modifier.weight(1f))
+        Box {
+          IconButton(Icons.Rounded.Notifications, if (unread > 0) "$unread unread notifications" else "Notifications", { overlay = Overlay.INBOX })
+          if (unread > 0) Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(18.dp).clip(CircleShape).background(c.danger),
+            contentAlignment = Alignment.Center,
+          ) { Text(if (unread > 9) "9+" else unread.toString(), style = RupiType.micro, color = c.bg) }
+        }
+        // 48 dp touch area around a 36 dp avatar.
+        Box(Modifier.size(48.dp).pressable({ overlay = Overlay.SETTINGS }).semantics { contentDescription = "Settings" }, contentAlignment = Alignment.Center) {
+          Box(Modifier.size(36.dp).clip(CircleShape).background(c.brandTint), contentAlignment = Alignment.Center) {
+            Text((session.name ?: session.email).take(1).uppercase(), style = RupiType.bodyStrong, color = c.brand)
+          }
+        }
+      }
+      HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
+        val pad = PaddingValues(bottom = Space.lg)
+        when (page) {
+          1 -> AddScreen(data, toast, pad) { account = null to Unit }
+          2 -> MoneyScreen(data, pad, { account = it to Unit }, { score = it to Unit })
+          else -> PullToRefreshBox(
+            isRefreshing = sync is SyncState.Running,
+            onRefresh = { scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } },
+          ) { StatsScreen(data, open, { overlay = Overlay.SEARCH }, pad) }
+        }
+      }
+      BottomNav(pager.currentPage + pager.currentPageOffsetFraction) { i ->
+        scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.pill()) }
+      }
+    }
+
+    AnimatedVisibility(
+      overlay == Overlay.SEARCH,
+      enter = slideInVertically(tween(Motion.PAGE, easing = Motion.EaseOut)) { it / 6 } + fadeIn(tween(Motion.SMALL)),
+      exit = slideOutVertically(tween(Motion.SMALL)) { it / 6 } + fadeOut(tween(Motion.SMALL)),
+    ) { SearchScreen(data, open) { overlay = null } }
+    AnimatedVisibility(
+      overlay == Overlay.SETTINGS || overlay == Overlay.INBOX,
+      enter = slideInHorizontally(tween(Motion.PAGE, easing = Motion.EaseOut)) { it },
+      exit = slideOutHorizontally(tween(Motion.SMALL)) { it },
+    ) {
+      if (overlay == Overlay.INBOX) InboxScreen(toast) { overlay = null }
+      else SettingsScreen(session, data, theme, onTheme, toast) { overlay = null }
+    }
+    if (overlay != null) BackHandler { overlay = null }
+    // Last in the box so the capsule shows above Settings, Search and the bell list too.
+    ToastHost(toast, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = Space.sm))
+  }
+  editing?.let { e -> ExpenseSheet(e, data, toast) { editing = null } }
+  account?.let { (a, _) -> AccountSheet(a, toast) { account = null } }
+  score?.let { (s, _) -> ScoreSheet(s, toast) { score = null } }
+}
+
+/** Icon with a small name under it, like the web app. The pill follows the pager while swiping. */
+@Composable
+private fun BottomNav(position: Float, onTab: (Int) -> Unit) {
+  val c = rupi
+  Box(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding().padding(horizontal = Space.md, vertical = Space.sm)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().height(64.dp).clip(CircleShape).background(c.surface)) {
+      val w = maxWidth / TABS.size
+      Box(Modifier.offset(x = w * position).width(w).fillMaxHeight().padding(5.dp).clip(CircleShape).background(c.brandTint))
+      Row(Modifier.fillMaxSize()) {
+        TABS.forEachIndexed { i, t ->
+          val active = kotlin.math.abs(position - i) < 0.5f
+          Column(
+            Modifier.weight(1f).fillMaxHeight().pressable({ onTab(i) }, haptic = true, role = androidx.compose.ui.semantics.Role.Tab)
+              .semantics { selected = active },
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+          ) {
+            Icon(t.icon, contentDescription = null, tint = if (active) c.brand else c.text2, modifier = Modifier.size(22.dp))
+            Text(t.label, style = RupiType.micro, color = if (active) c.brand else c.text2, modifier = Modifier.padding(top = 2.dp))
+          }
+        }
+      }
+    }
+  }
+}

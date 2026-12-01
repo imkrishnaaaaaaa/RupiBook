@@ -1,6 +1,7 @@
 package com.rupibook.app
 
 import com.rupibook.app.automation.sms.SmsParser
+import com.rupibook.app.automation.sms.generateDedupHash
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -77,8 +78,51 @@ class SmsParserTest {
     assertNotEquals(hash1, hash3)
   }
 
-  private fun generateDedupHash(source: String, sender: String, text: String, timestamp: Long): String {
-    val input = "$source|$sender|$text|${timestamp / 60000}"
-    return java.security.MessageDigest.getInstance("SHA-256").digest(input.toByteArray()).joinToString("") { "%02x".format(it) }
+  @Test
+  fun debitAndCreditAreTold() {
+    assertEquals(com.rupibook.app.automation.sms.Direction.DEBIT,
+      SmsParser.parse("HDFCBK", "INR 500.00 debited from your A/c XX1234 at SWIGGY. Avl Bal: INR 10,000.00 Cr").direction)
+    assertEquals(com.rupibook.app.automation.sms.Direction.CREDIT,
+      SmsParser.parse("HDFCBK", "Rs 85,000.00 credited to A/c XX1234 by SALARY ACME LTD").direction)
+  }
+
+  @Test
+  fun otpIsNotAnExpense() {
+    assertNull(SmsParser.parse("HDFCBK", "123456 is your OTP for a purchase of Rs 2,000 at AMAZON").amount)
+  }
+
+  @Test
+  fun rsInsideAWordIsNotAnAmount() {
+    assertNull(SmsParser.parse("HDFCBK", "Branch open for 5 hours 5 days a week").amount)
+  }
+
+  @Test
+  fun paiseAreExact() {
+    assertEquals(29L, SmsParser.parse("HDFCBK", "Rs 0.29 debited").amount)
+  }
+
+  @Test
+  fun merchantFromCommonBankFormats() {
+    assertEquals("SWIGGY BANGALORE", SmsParser.parse("HDFCBK", "INR 500.00 debited from your A/c XX1234 on 15/01/2024 at SWIGGY BANGALORE. Avl Bal: INR 10,000.00").merchant)
+    assertEquals("Zomato", SmsParser.parse("GPay", "You paid ₹250.00 to Zomato via Google Pay. Transaction ID: 1234567890").merchant)
+    assertEquals("Amazon Pay", SmsParser.parse("PHONEPE", "Rs. 1500.00 sent to Amazon Pay via PhonePe. Ref: 9876543210").merchant)
+  }
+
+  @Test
+  fun promoMessagesAreSkipped() {
+    assertNull(SmsParser.parse("AXISBK", "Get cashback of Rs 500 on your next purchase. Shop now!").amount)
+    assertNull(SmsParser.parse("HDFCBK", "Pre-approved loan of Rs 2,00,000 for you. Apply now").amount)
+    assertNull(SmsParser.parse("AMAZON", "Win vouchers worth Rs 1,000. Limited period offer").amount)
+    // A real debit that mentions cashback still counts, because it names the card.
+    assertNotNull(SmsParser.parse("ICICIB", "Rs 799 spent on ICICI card XX4321 at AMAZON. Cashback of Rs 40 credited later").amount)
+  }
+
+  @Test
+  fun dedupHashIsStablePerMinuteAndDiffersByText() {
+    // 1,200,000 ms and 1,230,000 ms are both in minute 20.
+    val a = generateDedupHash("sms", "HDFCBK", "Rs 10 debited", 1_200_000)
+    assertEquals(a, generateDedupHash("sms", "HDFCBK", "Rs 10 debited", 1_230_000))
+    assertNotEquals(a, generateDedupHash("sms", "HDFCBK", "Rs 11 debited", 1_200_000))
+    assertNotEquals(a, generateDedupHash("sms", "HDFCBK", "Rs 10 debited", 1_260_000))
   }
 }

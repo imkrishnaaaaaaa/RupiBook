@@ -60,7 +60,15 @@ data class AccountEntity(
   @ColumnInfo(name = "created_at") val createdAt: Instant,
   @ColumnInfo(name = "updated_at") val updatedAt: Instant,
   @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
-  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL,
+  // Typed by the user. Screens show the number masked to its last 4 digits.
+  @ColumnInfo(name = "bank_name") val bankName: String? = null,
+  @ColumnInfo(name = "account_number") val number: String? = null,
+  val ifsc: String? = null,
+  @ColumnInfo(name = "customer_id") val customerId: String? = null,
+  @ColumnInfo(name = "credit_limit") val creditLimit: Long? = null,
+  @ColumnInfo(name = "bill_day") val billDay: Int? = null,
+  @ColumnInfo(name = "due_day") val dueDay: Int? = null,
 ) {
   constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", AccountType.CASH, "INR", 0L, false, Clock.System.now(), Clock.System.now(), null)
 }
@@ -296,7 +304,11 @@ data class NotificationEntity(
   val type: String,
   val payload: String,
   @ColumnInfo(name = "read_at") val readAt: Instant?,
-  @ColumnInfo(name = "created_at") val createdAt: Instant
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  val title: String = "",
+  val body: String = "",
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant? = null,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.PENDING,
 ) {
   constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", "{}", null, Clock.System.now())
 }
@@ -344,3 +356,28 @@ data class OutboxEntry(
 ) {
   constructor() : this(UUID.randomUUID(), "", UUID.randomUUID(), "INSERT", "{}", null, Clock.System.now(), 0)
 }
+/** One credit score reading typed in by the user. Bureaus have no free API for individuals. */
+@Entity(
+  tableName = "credit_scores",
+  indices = [Index("book_id")],
+  foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)]
+)
+data class CreditScoreEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  val score: Int,
+  val bureau: String,
+  @ColumnInfo(name = "checked_at") val checkedAt: Instant,
+  val note: String = "",
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant? = null,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.PENDING,
+)
+
+/** Small per-book preferences, such as the credit score reminder day. Synced like any other row. */
+@Entity(tableName = "book_settings", primaryKeys = ["book_id", "key"])
+data class SettingEntity(
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  val key: String,
+  val value: String,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.PENDING,
+)

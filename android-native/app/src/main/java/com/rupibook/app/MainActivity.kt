@@ -1,69 +1,89 @@
 package com.rupibook.app
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.browser.customtabs.CustomTabsIntent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toArgb
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.navigation.compose.rememberNavController
-import com.rupibook.app.auth.AuthProvider
-import com.rupibook.app.automation.share.ShareCapture
-import com.rupibook.app.di.AppContainer
-import com.rupibook.app.navigation.AppNavHost
-import com.rupibook.app.ui.theme.RupiBookTheme
+import com.rupibook.app.ui.screens.LoginScreen
+import com.rupibook.app.ui.shell.AppShell
+import com.rupibook.app.ui.theme.DarkColors
+import com.rupibook.app.ui.theme.LightColors
+import com.rupibook.app.ui.theme.Motion
+import com.rupibook.app.ui.theme.RupiTheme
+import com.rupibook.app.ui.theme.ThemeMode
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+  private val container get() = RupiBookApplication.instance.container
+  private var busy by mutableStateOf(false)
+  private var error by mutableStateOf<String?>(null)
+  private var theme by mutableStateOf(ThemeMode.SYSTEM)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
-    enableEdgeToEdge()
-    handleShareIntent(intent)
-    handleDeepLink(intent)
+    val prefs = getSharedPreferences("ui", MODE_PRIVATE)
+    theme = ThemeMode.valueOf(prefs.getString("theme", ThemeMode.SYSTEM.name)!!)
+    applyBars()
+    // Only on a fresh start. After a rotation the same intent would send a used sign-in code again.
+    if (savedInstanceState == null) handle(intent)
+    if (container.sessionStore.session.value != null) container.finance.syncInBackground()
     setContent {
-      RupiBookTheme {
-        val navController = rememberNavController()
-        AppNavHost(navController)
-      }
-    }
-  }
-
-  override fun onNewIntent(intent: Intent) {
-    super.onNewIntent(intent)
-    setIntent(intent)
-    handleShareIntent(intent)
-    handleDeepLink(intent)
-  }
-
-  private fun handleShareIntent(intent: Intent) {
-    if (intent.action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
-      val text = intent.getStringExtra(Intent.EXTRA_TEXT) ?: intent.getStringExtra(Intent.EXTRA_SUBJECT) ?: ""
-      if (text.isNotBlank()) {
-        lifecycleScope.launch {
-          ShareCapture.saveFromShare(this@MainActivity, text)
-        }
-      }
-    }
-  }
-
-  private fun handleDeepLink(intent: Intent) {
-    val data = intent.data
-    if (data != null) {
-      // Handle OAuth callback
-      if (data.toString().startsWith("rupibooknative://auth-callback")) {
-        lifecycleScope.launch {
-          val authProvider = RupiBookApplication.instance.container.authProvider
-          if (authProvider is com.rupibook.app.auth.SupabaseAuthProvider) {
-            val result = authProvider.handleOAuthCallback(data)
-            // Handle result if needed - for now just log
-            if (result.isSuccess()) {
-              // Navigate to dashboard
+      RupiTheme(theme) {
+        val session by container.sessionStore.session.collectAsStateWithLifecycle()
+        Crossfade(session?.bookId != null, animationSpec = tween(Motion.PAGE), label = "auth") { signedIn ->
+          val s = session
+          val newPassword by container.finance.needsNewPassword.collectAsStateWithLifecycle()
+          if (signedIn && s != null && newPassword) {
+            com.rupibook.app.ui.screens.NewPasswordScreen()
+          } else if (signedIn && s != null) {
+            AppShell(s, theme) { theme = it; prefs.edit().putString("theme", it.name).apply(); applyBars() }
+          } else {
+            val notice by container.finance.notice.collectAsStateWithLifecycle()
+            LoginScreen(busy, error ?: notice) {
+              error = null
+              CustomTabsIntent.Builder().build().launchUrl(this, container.supabase.googleSignInUrl())
             }
           }
         }
       }
+    }
+  }
+
+  private fun applyBars() {
+    val dark = when (theme) { ThemeMode.DARK -> true; ThemeMode.LIGHT -> false; ThemeMode.SYSTEM -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES }
+    val bg = (if (dark) DarkColors else LightColors).bg.toArgb()
+    val style = if (dark) SystemBarStyle.dark(bg) else SystemBarStyle.light(bg, bg)
+    enableEdgeToEdge(style, style)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    handle(intent)
+  }
+
+  private fun handle(intent: Intent?) {
+    val data = intent?.data
+    if (data != null && data.toString().startsWith(container.supabase.redirect)) {
+      val code = data.getQueryParameter("code")
+      val err = data.getQueryParameter("error_description")
+      if (code == null) { error = err ?: "Sign-in was cancelled."; return }
+      busy = true
+      lifecycleScope.launch {
+        runCatching { container.finance.completeSignIn(code) }.onFailure { error = it.message ?: "Sign-in failed" }
+        busy = false
+      }
+      return
     }
   }
 }

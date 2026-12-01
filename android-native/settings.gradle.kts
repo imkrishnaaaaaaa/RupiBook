@@ -1,18 +1,8 @@
 pluginManagement {
   repositories {
-    gradlePluginPortal()
     google()
     mavenCentral()
-  }
-  resolutionStrategy {
-    eachPlugin {
-      if (requested.id.id == "com.android.application") {
-        useModule("com.android.tools.build:gradle:8.1.1")
-      }
-      if (requested.id.id == "org.jetbrains.kotlin.android") {
-        useModule("org.jetbrains.kotlin:kotlin-gradle-plugin:1.8.22")
-      }
-    }
+    gradlePluginPortal()
   }
 }
 

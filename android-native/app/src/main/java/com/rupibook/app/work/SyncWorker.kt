@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.rupibook.app.RupiBookApplication
-import com.rupibook.app.data.sync.SyncEngine
 
 /**
  * Runs a full sync (push local outbox, then pull remote changes) in the
@@ -16,10 +15,12 @@ class SyncWorker(
 ) : CoroutineWorker(context, params) {
 
   override suspend fun doWork(): Result {
-    val syncEngine: SyncEngine = RupiBookApplication.instance.container.syncEngine
     return try {
-      syncEngine.fullSync()
+      RupiBookApplication.instance.container.finance.sync()
       Result.success()
+    } catch (e: kotlinx.coroutines.CancellationException) {
+      // WorkManager stopped the job. Let it stop instead of asking for a retry.
+      throw e
     } catch (e: Exception) {
       if (runAttemptCount < 3) Result.retry() else Result.failure()
     }
