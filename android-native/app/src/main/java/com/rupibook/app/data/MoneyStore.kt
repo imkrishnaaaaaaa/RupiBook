@@ -3,6 +3,7 @@ package com.rupibook.app.data
 import com.rupibook.app.data.local.AppDatabase
 import com.rupibook.app.data.local.entity.AccountEntity
 import com.rupibook.app.data.local.entity.CreditScoreEntity
+import com.rupibook.app.data.local.entity.HoldingEntity
 import com.rupibook.app.data.local.entity.NotificationEntity
 import com.rupibook.app.data.local.entity.SettingEntity
 import com.rupibook.app.data.remote.Supabase
@@ -39,6 +40,14 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
   fun scores(): Flow<List<CreditScoreEntity>> = book()?.let(dao::scores) ?: emptyFlow()
   fun notes(): Flow<List<NotificationEntity>> = book()?.let(dao::notes) ?: emptyFlow()
   fun settings(): Flow<List<SettingEntity>> = book()?.let(dao::settings) ?: emptyFlow()
+  fun holdings(): Flow<List<HoldingEntity>> = book()?.let(dao::holdings) ?: emptyFlow()
+
+  suspend fun saveHolding(h: HoldingEntity) = dao.upsertHoldings(listOf(h.copy(bookId = book()!!, updatedAt = now(), syncStatus = SyncStatus.PENDING)))
+  suspend fun deleteHolding(h: HoldingEntity) = dao.upsertHoldings(listOf(h.copy(deletedAt = now(), updatedAt = now(), syncStatus = SyncStatus.PENDING)))
+  suspend fun restoreHolding(h: HoldingEntity) = dao.upsertHoldings(listOf(h.copy(deletedAt = null, updatedAt = now(), syncStatus = SyncStatus.PENDING)))
+
+  /** The balance is true now, so only later rows change it. For a card, paise is what is owed. */
+  suspend fun setBalance(a: AccountEntity, paise: Long) = saveAccount(a.copy(openingBalance = paise, balanceAt = now()))
 
   suspend fun saveAccount(a: AccountEntity) = dao.upsertAccounts(listOf(a.copy(bookId = book()!!, updatedAt = now(), syncStatus = SyncStatus.PENDING)))
   suspend fun deleteAccount(a: AccountEntity) = dao.upsertAccounts(listOf(a.copy(deletedAt = now(), syncStatus = SyncStatus.PENDING)))
@@ -64,8 +73,8 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
   suspend fun deleteNote(n: NotificationEntity) = dao.upsertNotes(listOf(n.copy(deletedAt = now(), syncStatus = SyncStatus.PENDING)))
 
   /** Rows written on this phone that the server does not have yet. */
-  suspend fun unsentCount(b: UUID): Int =
-    dao.accountsWith(b, SyncStatus.PENDING).size + dao.scoresWith(b, SyncStatus.PENDING).size + dao.settingsWith(b, SyncStatus.PENDING).size
+  /** Every book, because sign out deletes every book. */
+  suspend fun unsentCount(): Int = dao.unsentAll()
 
   /** Demo mode never talks to the server: pending rows just count as uploaded. */
   suspend fun markAllSynced(b: UUID) {
@@ -73,27 +82,40 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
     dao.scoresWith(b, SyncStatus.PENDING).let { r -> dao.upsertScores(r.filter { it.deletedAt == null }.map { it.copy(syncStatus = SyncStatus.SYNCED) }); dao.deleteScores(r.filter { it.deletedAt != null }.map { it.id }) }
     dao.notesWith(b, SyncStatus.PENDING).let { r -> dao.upsertNotes(r.filter { it.deletedAt == null }.map { it.copy(syncStatus = SyncStatus.SYNCED) }); dao.deleteNotes(r.filter { it.deletedAt != null }.map { it.id }) }
     dao.upsertSettings(dao.settingsWith(b, SyncStatus.PENDING).map { it.copy(syncStatus = SyncStatus.SYNCED) })
+    dao.holdingsWith(b, SyncStatus.PENDING).let { r -> dao.upsertHoldings(r.filter { it.deletedAt == null }.map { it.copy(syncStatus = SyncStatus.SYNCED) }); dao.deleteHoldings(r.filter { it.deletedAt != null }.map { it.id }) }
   }
 
   /** Each table syncs on its own. A missing server table only skips that table. */
   suspend fun sync(b: UUID) {
+    // Each account uploads on its own: one refused row stays waiting and never blocks the others.
+    for (a in dao.accountsWith(b, SyncStatus.PENDING)) runCatching {
+      push("accounts", listOf(a), { it.id }, { it.deletedAt != null }, { it.json() },
+        { dao.upsertAccounts(listOf(it.copy(syncStatus = SyncStatus.SYNCED))) }, dao::deleteAccounts, dao::account)
+    }
+    // Only a failed read means the server has no accounts table. A refused upload must not, or expenses
+    // would upload without their account and lose the link for good.
     serverHasAccounts = runCatching {
-      push("accounts", dao.accountsWith(b, SyncStatus.PENDING), { it.id }, { it.deletedAt != null }, { it.json() },
-        { dao.upsertAccounts(listOf(it.copy(syncStatus = SyncStatus.SYNCED))) }, dao::deleteAccounts)
       val remote = pull("accounts", b).map { it.toAccount(b) }
       keepRemote(remote, dao.accountsWith(b, SyncStatus.PENDING).map { it.id }, { it.id }, dao::upsertAccounts)
       dao.deleteAccounts(dao.accountsWith(b, SyncStatus.SYNCED).map { it.id } - remote.map { it.id }.toSet())
     }.isSuccess
     runCatching {
       push("credit_scores", dao.scoresWith(b, SyncStatus.PENDING), { it.id }, { it.deletedAt != null }, { it.json() },
-        { dao.upsertScores(listOf(it.copy(syncStatus = SyncStatus.SYNCED))) }, dao::deleteScores)
+        { dao.upsertScores(listOf(it.copy(syncStatus = SyncStatus.SYNCED))) }, dao::deleteScores, dao::score)
       val remote = pull("credit_scores", b).map { it.toScore(b) }
       keepRemote(remote, dao.scoresWith(b, SyncStatus.PENDING).map { it.id }, { it.id }, dao::upsertScores)
       dao.deleteScores(dao.scoresWith(b, SyncStatus.SYNCED).map { it.id } - remote.map { it.id }.toSet())
     }
     runCatching {
+      push("holdings", dao.holdingsWith(b, SyncStatus.PENDING), { it.id }, { it.deletedAt != null }, { it.json() },
+        { dao.upsertHoldings(listOf(it.copy(syncStatus = SyncStatus.SYNCED))) }, dao::deleteHoldings, dao::holding)
+      val remote = pull("holdings", b).map { it.toHolding(b) }
+      keepRemote(remote, dao.holdingsWith(b, SyncStatus.PENDING).map { it.id }, { it.id }, dao::upsertHoldings)
+      dao.deleteHoldings(dao.holdingsWith(b, SyncStatus.SYNCED).map { it.id } - remote.map { it.id }.toSet())
+    }
+    runCatching {
       push("notifications", dao.notesWith(b, SyncStatus.PENDING), { it.id }, { it.deletedAt != null }, { it.json() },
-        { dao.upsertNotes(listOf(it.copy(syncStatus = SyncStatus.SYNCED))) }, dao::deleteNotes)
+        { dao.upsertNotes(listOf(it.copy(syncStatus = SyncStatus.SYNCED))) }, dao::deleteNotes, dao::note)
       val remote = pull("notifications", b).map { it.toNote(b) }
       keepRemote(remote, dao.notesWith(b, SyncStatus.PENDING).map { it.id }, { it.id }, dao::upsertNotes)
       dao.deleteNotes(dao.notesWith(b, SyncStatus.SYNCED).map { it.id } - remote.map { it.id }.toSet())
@@ -101,7 +123,8 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
     runCatching {
       val pending = dao.settingsWith(b, SyncStatus.PENDING)
       if (pending.isNotEmpty()) api.upsert("book_settings", pending.map { buildJsonObject { put("book_id", b.toString()); put("key", it.key); put("value", it.value) } })
-      dao.upsertSettings(pending.map { it.copy(syncStatus = SyncStatus.SYNCED) })
+      // A value changed during the upload stays waiting.
+      dao.upsertSettings(pending.filter { dao.setting(b, it.key) == it }.map { it.copy(syncStatus = SyncStatus.SYNCED) })
       val keep = pending.map { it.key }.toSet()
       dao.upsertSettings(pull("book_settings", b).filter { it.str("key") !in keep }
         .map { SettingEntity(b, it.str("key")!!, it.str("value") ?: "", SyncStatus.SYNCED) })
@@ -110,9 +133,15 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
 
   private suspend fun <T> push(
     table: String, rows: List<T>, id: (T) -> UUID, gone: (T) -> Boolean, json: (T) -> JsonObject,
-    synced: suspend (T) -> Unit, drop: suspend (List<UUID>) -> Unit,
+    synced: suspend (T) -> Unit, drop: suspend (List<UUID>) -> Unit, current: suspend (UUID) -> T?,
   ) {
-    for (r in rows) if (gone(r)) { api.delete(table, id(r).toString()); drop(listOf(id(r))) } else { api.upsert(table, listOf(json(r))); synced(r) }
+    // Each row on its own: a refused row stays waiting and never blocks the rows after it.
+    for (r in rows) try {
+      // The row may change while it uploads. Then it stays waiting, so the newer version goes up next time.
+      // Check then write leaves a gap of a few ms. Use a guarded UPDATE if that ever bites.
+      if (gone(r)) { api.delete(table, id(r).toString()); if (current(id(r))?.let(gone) == true) drop(listOf(id(r))) }
+      else { api.upsert(table, listOf(json(r))); if (current(id(r)) == r) synced(r) }
+    } catch (e: com.rupibook.app.data.remote.SessionExpiredException) { throw e } catch (e: Exception) { }
   }
 
   private suspend fun pull(table: String, b: UUID): List<JsonObject> =
@@ -125,9 +154,13 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
 
   private fun AccountEntity.json() = buildJsonObject {
     put("id", id.toString()); put("book_id", bookId.toString()); put("name", name); put("type", type.server())
+    // The phone's time, so the balance window starts when the account was really made, not when it uploaded.
+    put("created_at", createdAt.toString())
     put("currency", currency); put("opening_balance", BigDecimal.valueOf(openingBalance, 2).toPlainString()); put("archived", archived)
     put("bank_name", bankName); put("account_number", number); put("ifsc", ifsc); put("customer_id", customerId)
     put("credit_limit", creditLimit?.let { BigDecimal.valueOf(it, 2).toPlainString() }); put("bill_day", billDay); put("due_day", dueDay)
+    // Sent only once set, so account sync keeps working on a server without migration 004.
+    balanceAt?.let { put("balance_at", it.toString()) }
   }
   private fun JsonObject.toAccount(b: UUID): AccountEntity {
     val t = time(str("created_at")) ?: now()
@@ -136,6 +169,7 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
       FinanceRepository.paise(str("opening_balance")), str("archived") == "true", t, time(str("updated_at")) ?: t, null, SyncStatus.SYNCED,
       str("bank_name"), str("account_number"), str("ifsc"), str("customer_id"),
       str("credit_limit")?.let(FinanceRepository::paise), str("bill_day")?.toIntOrNull(), str("due_day")?.toIntOrNull(),
+      time(str("balance_at")),
     )
   }
   private fun CreditScoreEntity.json() = buildJsonObject {
@@ -145,6 +179,18 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
   private fun JsonObject.toScore(b: UUID) = CreditScoreEntity(
     UUID.fromString(str("id")), b, str("score")!!.toInt(), str("bureau") ?: "CIBIL", time(str("checked_at")) ?: now(), str("note") ?: "",
     null, SyncStatus.SYNCED,
+  )
+  private fun HoldingEntity.json() = buildJsonObject {
+    put("id", id.toString()); put("book_id", bookId.toString()); put("type", type); put("name", name)
+    put("institution", institution); put("reference", reference); put("status", status); put("notes", notes)
+    // terms is jsonb on the server, so it goes up as an object, not as text.
+    put("terms", runCatching { kotlinx.serialization.json.Json.parseToJsonElement(terms) }.getOrElse { buildJsonObject { } })
+    put("created_at", createdAt.toString())
+  }
+  private fun JsonObject.toHolding(b: UUID) = HoldingEntity(
+    UUID.fromString(str("id")), b, str("type") ?: "other", str("name") ?: "", str("institution"), str("reference"),
+    str("status") ?: "active", (this["terms"] as? JsonObject)?.toString() ?: "{}", str("notes") ?: "",
+    time(str("created_at")) ?: now(), time(str("updated_at")) ?: now(), null, SyncStatus.SYNCED,
   )
   private fun NotificationEntity.json() = buildJsonObject {
     put("id", id.toString()); put("book_id", bookId.toString()); put("type", type); put("title", title); put("body", body)

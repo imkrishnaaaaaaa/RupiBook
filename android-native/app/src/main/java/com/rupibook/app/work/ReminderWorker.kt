@@ -18,7 +18,7 @@ class ReminderWorker(context: Context, params: WorkerParameters) : CoroutineWork
     // Day 31 in a 30 day month fires on the last day instead of never.
     val due = today.dayOfMonth == minOf(day, month.lengthOfMonth())
     if (due && money.setting(KEY_DONE) != month.toString()) {
-      money.notify("credit_reminder", "Time to check your credit score", "Open your CIBIL or bank app, then add the new score in My Money.", push = true)
+      money.notify("credit_reminder", "Time to check your credit score", "Open your CIBIL or bank app, then add the new score in Money.", push = true)
       money.setSetting(KEY_DONE, month.toString())
     }
     return Result.success()

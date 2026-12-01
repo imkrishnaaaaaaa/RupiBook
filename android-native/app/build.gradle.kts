@@ -65,6 +65,9 @@ kotlin {
   }
 }
 
+// The migration test reads the exported Room schemas as test files.
+android.sourceSets.getByName("androidTest").assets.srcDir("$projectDir/schemas")
+
 ksp {
   arg("room.schemaLocation", "$projectDir/schemas")
 }
@@ -85,6 +88,8 @@ dependencies {
   implementation(libs.compose.material.icons.extended)
   debugImplementation(libs.compose.ui.tooling)
 
+  // Installs the speed profiles Compose ships, also for APKs installed outside the Play Store.
+  implementation(libs.androidx.profileinstaller)
   implementation(libs.room.runtime)
   implementation(libs.room.ktx)
   ksp(libs.room.compiler)
@@ -96,11 +101,15 @@ dependencies {
   implementation(libs.ktor.client.okhttp)
   implementation(libs.ktor.client.content.negotiation)
   implementation(libs.ktor.serialization.kotlinx.json)
+  androidTestImplementation(libs.ktor.client.mock)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.datetime)
 
   testImplementation(libs.junit)
+  androidTestImplementation(libs.room.testing)
+  androidTestImplementation(libs.androidx.test.runner)
+  androidTestImplementation(libs.androidx.test.junit)
   testImplementation(libs.truth)
   testImplementation(libs.kotlinx.coroutines.test)
 }

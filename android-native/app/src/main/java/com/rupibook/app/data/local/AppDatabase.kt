@@ -24,10 +24,12 @@ import com.rupibook.app.data.local.entity.*
     CaptureEventEntity::class,
     OutboxEntry::class,
     CreditScoreEntity::class,
-    SettingEntity::class
+    SettingEntity::class,
+    com.rupibook.app.data.local.entity.HoldingEntity::class,
   ],
-  version = 2,
-  exportSchema = true
+  version = 5,
+  exportSchema = true,
+  autoMigrations = [androidx.room.AutoMigration(from = 2, to = 3), androidx.room.AutoMigration(from = 3, to = 4), androidx.room.AutoMigration(from = 4, to = 5)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

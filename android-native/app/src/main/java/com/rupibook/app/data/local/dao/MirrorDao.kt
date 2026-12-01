@@ -61,8 +61,12 @@ interface MirrorDao {
   @Query("DELETE FROM expenses WHERE id = :id AND deleted_at IS NOT NULL")
   suspend fun dropDeleted(id: UUID)
 
-  @Query("SELECT COUNT(*) FROM expenses WHERE book_id = :bookId AND sync_status IN ('PENDING', 'FAILED')")
-  suspend fun unsentCount(bookId: UUID): Int
+  // Every book: a row logged in another book must still upload, and sign out must still warn about it.
+  @Query("SELECT COUNT(*) FROM expenses WHERE sync_status IN ('PENDING', 'FAILED')")
+  suspend fun unsentCount(): Int
+
+  @Query("SELECT * FROM expenses WHERE sync_status IN ('PENDING', 'FAILED')")
+  suspend fun unsentExpenses(): List<ExpenseEntity>
 
   @Query("SELECT COUNT(*) FROM expenses WHERE book_id = :bookId AND sync_status = 'FAILED'")
   fun failedCount(bookId: UUID): kotlinx.coroutines.flow.Flow<Int>
@@ -73,7 +77,8 @@ interface MirrorDao {
   @Query("SELECT id, account_id FROM expenses WHERE book_id = :bookId AND account_id IS NOT NULL")
   suspend fun accountLinks(bookId: UUID): List<AccountLink>
 
-  @Query("DELETE FROM categories WHERE book_id = :bookId AND id NOT IN (:keep)")
+  // Skips categories that a phone row still uses, since those block the delete. The row then shows in lists and can be moved.
+  @Query("DELETE FROM categories WHERE book_id = :bookId AND id NOT IN (:keep) AND id NOT IN (SELECT category_id FROM expenses) AND id NOT IN (SELECT category_id FROM autopay)")
   suspend fun pruneCategories(bookId: UUID, keep: List<UUID>)
 
   @Query("DELETE FROM sources WHERE book_id = :bookId AND id NOT IN (:keep)")
@@ -81,6 +86,20 @@ interface MirrorDao {
 
   @Query("DELETE FROM payment_modes WHERE book_id = :bookId AND id NOT IN (:keep)")
   suspend fun pruneModes(bookId: UUID, keep: List<UUID>)
+
+  // Moves expenses off a row before it is deleted. A subcategory belongs to its old category, so a category move clears it.
+  @Query("UPDATE expenses SET category_id = :to, source_id = NULL WHERE book_id = :bookId AND category_id = :from")
+  suspend fun moveCategory(bookId: UUID, from: UUID, to: UUID)
+
+  @Query("UPDATE expenses SET source_id = :to WHERE book_id = :bookId AND source_id = :from")
+  suspend fun moveSource(bookId: UUID, from: UUID, to: UUID?)
+
+  @Query("UPDATE expenses SET payment_mode_id = :to WHERE book_id = :bookId AND payment_mode_id = :from")
+  suspend fun moveMode(bookId: UUID, from: UUID, to: UUID?)
+
+  // The server deletes these with their category. The phone keeps them with no category unless told.
+  @Query("DELETE FROM sources WHERE book_id = :bookId AND category_id = :categoryId")
+  suspend fun dropSourcesOf(bookId: UUID, categoryId: UUID)
 
   @Query("DELETE FROM budgets WHERE book_id = :bookId AND id NOT IN (:keep)")
   suspend fun pruneBudgets(bookId: UUID, keep: List<UUID>)

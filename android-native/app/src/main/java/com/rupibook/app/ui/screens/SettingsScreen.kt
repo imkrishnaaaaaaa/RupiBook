@@ -64,7 +64,7 @@ import kotlinx.coroutines.launch
 import com.rupibook.app.work.ReminderWorker
 import java.util.UUID
 
-private enum class Manager { BUDGETS, AUTOPAY, CATEGORIES, SOURCES, MODES }
+private enum class Manager { BUDGETS, AUTOPAY, CATEGORIES, METHODS }
 
 /** Same sections as the web app's Settings page, plus sync and appearance. */
 @Composable
@@ -113,16 +113,15 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
           if (newBook.isNotBlank()) run { f.createBook(newBook); newBook = ""; books = f.books(); toast.show("Book created") }
         }, tint = c.brand)
       }
-      Text("Categories and sources belong to each book.", style = RupiType.caption, color = c.text3, modifier = Modifier.padding(top = Space.sm))
+      Text("Categories belong to each book.", style = RupiType.caption, color = c.text3, modifier = Modifier.padding(top = Space.sm))
     }
 
     FieldLabel("Planning")
     RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.xs)) {
       NavRow("Budgets", "Monthly limit and per category limits") { open = Manager.BUDGETS }
       NavRow("Autopay", "Rent, SIPs and bills that repeat each month") { open = Manager.AUTOPAY }
-      NavRow("Categories", "${data.categories.size} categories") { open = Manager.CATEGORIES }
-      NavRow("Sources", "Like Online and Offline inside Food") { open = Manager.SOURCES }
-      NavRow("Payment modes", "UPI, Card, Cash and more") { open = Manager.MODES }
+      NavRow("Categories", "What the money was for, and the kinds inside") { open = Manager.CATEGORIES }
+      // Payment methods are hidden: Add uses accounts instead (PRD_PLAN.md 13.24). MethodsSheet stays for SMS capture setup.
     }
 
     FieldLabel("Reminders")
@@ -151,6 +150,29 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
           is SyncState.Failed -> "Sync failed: ${s.message}. Tap to retry."
         },
         style = RupiType.body, color = if (sync is SyncState.Failed) c.danger else c.text1,
+      )
+    }
+
+    FieldLabel("Backup")
+    // Saved once a week on its own. The file is the escape hatch if the server data is ever lost.
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var lastBackup by remember { mutableStateOf(com.rupibook.app.data.Backup.last(ctx)) }
+    var backingUp by remember { mutableStateOf(false) }
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), onClick = {
+      if (!backingUp) { backingUp = true; scope.launch {
+        runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.rupibook.app.data.Backup.run(ctx, com.rupibook.app.RupiBookApplication.instance.container.localDatabase) } }
+          .onSuccess { toast.show("Saved to $it"); lastBackup = com.rupibook.app.data.Backup.last(ctx) }
+          .onFailure { toast.show("Backup failed: ${it.message}") }
+        backingUp = false
+      } }
+    }) {
+      Text(
+        when {
+          backingUp -> "Saving a backup…"
+          lastBackup == null -> "No backup yet. Saved weekly. Tap to back up now."
+          else -> "Last backup ${java.text.DateFormat.getDateInstance().format(java.util.Date(lastBackup!!.first))}, in ${lastBackup!!.second}. Tap to back up now."
+        },
+        style = RupiType.body, color = c.text1,
       )
     }
 
@@ -184,14 +206,15 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
   when (open) {
     Manager.BUDGETS -> BudgetsSheet(data, toast, ensureNotify) { open = null }
     Manager.AUTOPAY -> AutopaySheet(data, toast) { open = null }
-    Manager.CATEGORIES, Manager.SOURCES, Manager.MODES -> CatalogSheet(open!!, data, toast) { open = null }
+    Manager.CATEGORIES -> CategoriesSheet(data, toast) { open = null }
+    Manager.METHODS -> MethodsSheet(data, toast) { open = null }
     null -> Unit
   }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
+internal fun Sheet(title: String, onClose: () -> Unit, content: @Composable () -> Unit) {
   val c = rupi
   ModalBottomSheet(onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.surface,
     shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet)) {
@@ -296,42 +319,5 @@ private fun AutopaySheet(data: BookData, toast: ToastState, onClose: () -> Unit)
         } }
       },
     )
-  }
-}
-
-@Composable
-private fun CatalogSheet(kind: Manager, data: BookData, toast: ToastState, onClose: () -> Unit) {
-  val c = rupi
-  val f = RupiBookApplication.instance.container.finance
-  val scope = rememberCoroutineScope()
-  var name by remember { mutableStateOf("") }
-  var cat by remember { mutableStateOf(data.categories.firstOrNull()?.id) }
-  val table = when (kind) { Manager.CATEGORIES -> "categories"; Manager.SOURCES -> "sources"; else -> "payment_modes" }
-  val rows: List<Pair<UUID, String>> = when (kind) {
-    Manager.CATEGORIES -> data.categories.map { it.id to it.name }
-    Manager.SOURCES -> data.sources.filter { it.categoryId == cat }.map { it.id to it.name }
-    else -> data.modes.map { it.id to it.name }
-  }
-  fun run(block: suspend () -> Unit) = scope.launch { runCatching { block() }.onFailure { toast.show(it.message ?: "Needs internet") } }
-  var askDelete by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
-  askDelete?.let { (what, go) -> com.rupibook.app.ui.components.ConfirmDialog("Delete $what?", "This also removes it from the web app.", "Delete", go) { askDelete = null } }
-  Sheet(when (kind) { Manager.CATEGORIES -> "Categories"; Manager.SOURCES -> "Sources"; else -> "Payment modes" }, onClose) {
-    if (kind == Manager.SOURCES) {
-      FieldLabel("Inside category")
-      ChipRail(data.categories, { it.id == cat }, { it.name }, { cat = it.id })
-    }
-    Spacer(Modifier.height(Space.sm))
-    rows.forEach { (id, n) ->
-      Row(Modifier.fillMaxWidth().padding(start = Space.lg), verticalAlignment = Alignment.CenterVertically) {
-        Text(n, style = RupiType.body, color = c.text1, modifier = Modifier.weight(1f))
-        IconButton(Icons.Rounded.Close, "Delete $n", { askDelete = n to { run { f.deleteCatalog(table, id); toast.show("Deleted $n") } } }, tint = c.text3)
-      }
-    }
-    Row(Modifier.padding(start = Space.lg, end = Space.sm, top = Space.md), verticalAlignment = Alignment.CenterVertically) {
-      InputBox(name, { name = it }, "Add new", Modifier.weight(1f))
-      IconButton(Icons.Rounded.Add, "Add", {
-        if (name.isNotBlank() && rows.none { it.second.equals(name.trim(), true) }) run { f.addCatalog(table, name, cat); name = "" }
-      }, tint = c.brand)
-    }
   }
 }

@@ -69,6 +69,8 @@ data class AccountEntity(
   @ColumnInfo(name = "credit_limit") val creditLimit: Long? = null,
   @ColumnInfo(name = "bill_day") val billDay: Int? = null,
   @ColumnInfo(name = "due_day") val dueDay: Int? = null,
+  // When openingBalance was true. Rows before it never change the balance. Null means createdAt.
+  @ColumnInfo(name = "balance_at") val balanceAt: Instant? = null,
 ) {
   constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", AccountType.CASH, "INR", 0L, false, Clock.System.now(), Clock.System.now(), null)
 }
@@ -98,7 +100,9 @@ data class CategoryEntity(
   @ColumnInfo(name = "created_at") val createdAt: Instant,
   @ColumnInfo(name = "updated_at") val updatedAt: Instant,
   @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
-  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL,
+  // "expense" or "income", same as categories.kind on the server.
+  @ColumnInfo(defaultValue = "expense") val kind: String = "expense",
 ) {
   constructor() : this(UUID.randomUUID(), UUID.randomUUID(), "", null, 0, Clock.System.now(), Clock.System.now(), null)
 }
@@ -204,7 +208,9 @@ data class ExpenseEntity(
   @ColumnInfo(name = "created_at") val createdAt: Instant,
   @ColumnInfo(name = "updated_at") val updatedAt: Instant,
   @ColumnInfo(name = "deleted_at") val deletedAt: Instant?,
-  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.LOCAL,
+  // A move (type TRANSFER) goes from accountId to this account.
+  @ColumnInfo(name = "to_account_id") val toAccountId: UUID? = null,
 ) {
   constructor() : this(UUID.randomUUID(), UUID.randomUUID(), 0L, TransactionType.EXPENSE, UUID.randomUUID(), null, null, null, "", emptyList(), Clock.System.now(), Clock.System.now(), Clock.System.now(), null)
 }
@@ -379,5 +385,27 @@ data class SettingEntity(
   @ColumnInfo(name = "book_id") val bookId: UUID,
   val key: String,
   val value: String,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.PENDING,
+)
+
+/** An FD, RD, bond or fund, same as holdings in migration 003. terms is JSON text, read by finance/Holdings.kt. */
+@Entity(
+  tableName = "holdings",
+  indices = [Index("book_id")],
+  foreignKeys = [ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE)],
+)
+data class HoldingEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  val type: String,
+  val name: String,
+  val institution: String? = null,
+  val reference: String? = null,
+  val status: String = "active",
+  val terms: String = "{}",
+  val notes: String = "",
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant? = null,
   @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.PENDING,
 )

@@ -1,12 +1,60 @@
 # RupiBook: Product Requirements, Plan and Progress Tracker
 
-Last updated: 2026-11-25 (evening)
+Last updated: 2026-12-01
 Branch: `feat/native-android`
 Owner: the repo owner. Agents work for the owner and follow Part 1.
 
 This is the one tracker for the whole project. It replaces these files, which were merged into it and deleted: `PR-PLAN.md`, `PR-PLAN_copy.md`, `HANDOFF.md`, `CURRENTLY_WORKING.md`, `TALK.md`, `NEW_AGENT_PROMPT.md`, `todo.md`, `checklist.md`, `revamp.md`, `axio-rupi.md`. Their old text is still in git history (commit `b7051ea` and earlier).
 
 Reference docs that stay separate are listed in Part 12.
+
+## Overall progress
+
+```
+[###################.....................] 47% of the planned app
+```
+
+How the number works. Every feature below has a size: small 1, medium 2, large 3. Done counts its full size, partly counts half, not started counts 0. Progress is the counted points divided by all points. Update a row and the bar each time a feature lands. Non-goals (Part 2) are not counted.
+
+Today: done 23 points, partly 18 points counted as 9, not started 27 points. (23 + 9) / 68 = 47.1%, shown as 47%.
+
+| Area | Feature | Size | Status |
+|---|---|---|---|
+| Base | Build, CI and release signing | 2 | partly: CI works, the 4 signing secrets are not set |
+| Base | Supabase sync between phone and server | 3 | partly: works. Review items R1 to R10 fixed (docs/android-review.md section 16), with sync tests against a fake server. Minor items R11 to R18 open |
+| Base | Sign in: Google, email, password reset | 2 | done |
+| Base | Database migrations 001 to 003 live | 1 | done |
+| Money | Add and edit expenses | 2 | done |
+| Money | Categories, subcategories, payment methods screens | 2 | done (staged 2026-12-01) |
+| Money | Income tracking | 2 | partly: phone built, migration 004 not run, web shows no income |
+| Money | Accounts: bank, card, wallet | 2 | done |
+| Money | Budgets and alerts | 2 | done |
+| Money | Search with filters | 1 | done |
+| Money | Stats and insights | 2 | done |
+| Money | Credit score history | 1 | done |
+| Money | Notifications bell | 1 | done |
+| Money | Autopay | 1 | done |
+| Capture | SMS auto-capture (helper app, M5) | 3 | partly: the parser and its tests only |
+| Capture | Bank notification capture | 2 | not started |
+| Capture | Email receipt capture | 2 | not started |
+| Capture | Receipt photo (OCR) | 2 | not started |
+| Capture | Review queue for drafts | 2 | not started |
+| Planned | Investments: SIP, FD, RD, bonds | 3 | partly: screens built 2026-12-02 (add, edit, delete, payout schedule) on the live holdings table, not yet checked on the emulator. No fund prices, SMS matching or "mark as received" |
+| Planned | Moves between own accounts, Cash in hand, balances (13.24) | 3 | partly: built and staged 2026-12-01, needs migration 004 run |
+| Planned | Weekly backup (13.23.5) | 1 | done: a JSON file of every phone table in Downloads/RupiBook each week, newest 4 kept, "Back up now" in Settings. No restore screen yet |
+| Planned | Cards and their benefits (13.23.1) | 2 | not started |
+| Planned | People: khata and splits (13.23.2) | 3 | not started |
+| Planned | QR pay (13.23.3) | 2 | not started |
+| Planned | Ask AI (13.23.4) | 3 | not started |
+| Planned | Loans and EMIs (13.23.5) | 2 | not started |
+| Planned | Insurance (13.23.5) | 1 | not started |
+| Planned | Goals and net worth (13.23.5) | 2 | not started |
+| Quality | Five tab layout (13.25) | 1 | done: Home, Add (centre), Money. Khata and Ask AI join when they are built |
+| Quality | Smoothness and premium animations | 2 | partly |
+| Quality | UX backlog: swipe actions, "Discard changes?", large font | 2 | done: swipe left to delete with Undo, "Discard changes?" on the edit sheet, checked at 2x text, "Set balance" on accounts never set |
+| Quality | Automatic tests for sync and migrations | 2 | done: 11 emulator tests (sync against a fake server, migrations, cleanup, backup) |
+| Web | Web app catches up: income, type switch, new labels | 2 | not started |
+| Release | Install without the Play Protect block | 2 | not started, waits for the owner's message |
 
 ---
 
@@ -101,13 +149,13 @@ One user today: the owner, on Android, with web access from other devices. The d
 
 | Must-have | What it means | Native status |
 |---|---|---|
-| SMS auto-parsing | Bank and UPI SMS become expense drafts | [~] parser and receiver exist, 6 unit tests pass (verified 2026-11-24: `./gradlew test`). Not tested on a device. |
-| Email auto-parsing | Email receipts and invoices become drafts | [ ] no code exists (verified 2026-11-24: code search) |
-| Bank notification parsing | Bank app notifications become drafts | [~] service and 30-package allowlist exist (claimed). Not tested on a device. |
-| Receipt OCR | Photo or PDF receipt becomes a draft | [~] only `OcrEngine.kt`, which reads text from an image with ML Kit. Nothing in the app calls it. No camera screen, no receipt parser (verified 2026-11-24: code search). |
-| Zero-touch logging | Drafts become expenses with little or no review | [~] review queue screen exists (claimed). Auto-confirm is a placeholder. |
-| Income tracking | Log income, not only spending | [~] IncomeScreen exists (claimed) |
-| Accounts | Cash, bank, card, wallet with balances | [~] AccountsScreen exists (claimed) |
+| SMS auto-parsing | Bank and UPI SMS become expense drafts | [~] `SmsParser.kt` and its tests only. Nothing calls it. The receiver was removed from the main app for Play Protect and comes back in the capture helper app (13.4, M5). Checked 2026-12-01. |
+| Email auto-parsing | Email receipts and invoices become drafts | [ ] no code (M5b) |
+| Bank notification parsing | Bank app notifications become drafts | [ ] removed from the main app, planned for the capture helper app (13.4) |
+| Receipt OCR | Photo or PDF receipt becomes a draft | [ ] removed with ML Kit to keep the APK small, planned for M5b |
+| Zero-touch logging | Drafts become expenses with little or no review | [ ] needs M5. Tables `capture_events`, `parse_rules`, `merchant_rules` are live (migration 003). |
+| Income tracking | Log income, not only spending | [x] phone built 2026-12-01: Expense or Income switch on Add, income sources, Stats "Money in and out". The web hides income until Part 8. Needs migration 004 run before the first real income. |
+| Accounts | Cash, bank, card, wallet with balances | [x] My Money tab: accounts with bank and card details, credit card usage, sync (migration 001 and 002 live) |
 
 ### Non-goals (for now)
 
@@ -401,27 +449,27 @@ These close the gap with Axio and go past it. Rough effort is in brackets.
 
 ## Part 7. UX backlog (from owner testing)
 
-These came from testing the web app in Sep 2026. Each one also applies to the native app.
+These came from testing the web app in Sep 2026. Each one also applies to the native app. Status checked against the native code on 2026-12-01.
 
 1. **Pull to refresh**
-   - [ ] Keep the spinner until sync really finishes
-   - [ ] Show "Synced" or "All caught up" when done
+   - [x] Keep the spinner until sync really finishes (native, 2026-11-26)
+   - [x] Show "Synced" when done. The top capsule says "Syncing…" for the real sync time, then "Synced" or the error (native, 2026-11-26)
 2. **No flash on tap**
-   - [ ] Chart cards must not flash a white box when tapped. Make charts non-clickable or use a soft effect.
+   - [x] Chart cards must not flash a white box when tapped. Native taps use a soft shrink, no ripple (`pressable` in `Kit.kt`).
 3. **Categories in settings**
-   - [ ] Drag to reorder, instead of arrow buttons
-   - [ ] Show the real error message when delete fails. The web app showed "[object Object]".
-   - [ ] Ask before deleting a category that expenses still use
+   - [ ] Drag to reorder, instead of arrow buttons. Replaced by 13.22: lists sort by most used, so no manual order is needed. Drag can come back if the owner asks.
+   - [x] Show the real error message when delete fails (native shows the server message)
+   - [~] Ask before deleting a category that expenses still use. Native always asks, but does not yet say how many expenses use it or where they go. 13.22 adds "Move N expenses to...".
 4. **Swipe actions on expense rows**
    - [ ] Swipe right to delete, with a red background, trash icon and confirm
    - [ ] Swipe left to edit, with a pencil icon, opening the edit screen
    - [ ] Smooth spring animation and haptic feedback
    - [ ] Works on the Dashboard recent list and the analytics results list
 5. **Tab navigation**
-   - [ ] Swipe on the content area to switch tabs. Row swipe actions win over tab swipe.
-   - [ ] Edge swipe from the left goes back
-   - [ ] At most 5 tabs: Log (far left), Stats, Search, Profile (far right). Add sits in the middle.
-   - [ ] Move Settings out of the bottom bar into Profile. Profile shows avatar, email, sign out, app version and a Settings link.
+   - [x] Swipe on the content area to switch tabs (native pager). Row swipe actions are not built yet (item 4).
+   - [x] Edge swipe from the left goes back (native back handler, predictive back on)
+   - [x] Tabs: replaced by the owner's choice on 2026-11-25. Three tabs: Stats, Add, My Money. Search sits at the top of Stats.
+   - [x] Settings left the bottom bar. The avatar at the top right opens it with email, sign-in method and sign out.
 
 ---
 
@@ -890,6 +938,8 @@ Terms per type:
 
 **Projected versus actual.** The payout schedule is computed from the terms every time. It is never stored. Real events are rows in `holding_transactions`. When a real row falls within 7 days of a projected payout of the same kind, the real row replaces it on screen. "Edit this payout" saves a real row. So everything stays editable, and the projection keeps working for future dates.
 
+**Built (2026-12-02).** Money tab, Investments card: totals, one row per holding with its next payout or next SIP. The sheet adds or edits an FD, RD, bond or SIP with a live preview and the payouts ahead. Phone table `holdings` (Room version 5) syncs with `holdings` from migration 003, so no new SQL is needed. Terms keys are in `finance/Holdings.kt`. Not built yet: `holding_transactions`, NAV fetch, XIRR on screen, SMS rules, "Mark as received".
+
 **Calculator module.** New pure Kotlin module `:finance-engine` with no Android code, built test-first with JUnit. Money is `Long` paise. Rates are basis points. Do the math in `BigDecimal` and round half-even to paise only at the end.
 
 - FD cumulative: maturity = P x (1 + r/n)^(n x years), with n from compounding. Example: P = 1,00,000, r = 7.5%, quarterly, 1 year. 100,000 x 1.01875^4 = 1,07,713.59. Interest is 7,713.59.
@@ -1140,6 +1190,9 @@ Next feature: income tracking (owner said yes, full version):
 - SMS: a "credited" message suggests income in the review queue (the parser already tells credit from debit). Credits from the owner's own accounts are transfers, never income (13.11). Refunds can link back to the expense they reverse.
 - Web app: shows the same type field and filters (13.13).
 - Needs migration 003 (the `type` column and income sources). Colour rule: income amounts show in the brand green with a plus sign, expenses stay in plain text.
+- Built 2026-12-01 (plan `docs/superpowers/plans/2026-12-01-income.md`). Phone: Expense or Income switch on Add, "Edit income", Spending and Income lists in Settings, Categories, and a Stats card with in, out, saved, the savings rate, 6 months of paired bars and this month's income rows. Phone database version 3 adds `kind` to categories, with a migration test.
+- Migration 004 (`supabase/migrations/004_income_safe_totals.sql`) limits the `expense_details` view and the daily budget alert to `type = 'expense'`. The web app reads only that view, so it keeps showing spending alone. The owner runs 004 before logging real income.
+- Not built yet: income in Search and the Recent list, the web type switch, SMS credit suggestions, refunds linked to their expense.
 
 ### 13.20 Owner feedback round 4 (2026-11-26)
 
@@ -1158,3 +1211,301 @@ Next feature: income tracking (owner said yes, full version):
 - A hard block with no install option: needs the exact text before any fix.
 - Long term, the clean path is Google Play internal testing (one-time developer fee). Installs and updates come from the Play Store and are never blocked. Google's developer verification for apps installed outside the Play Store starts in Brazil, Indonesia, Singapore and Thailand in September 2026 and goes global in 2027, so a verified developer account is needed anyway.
 
+
+### 13.22 Categories cleanup and easy Settings (owner decisions 2026-11-26 and 2026-12-01)
+
+**In one line.** Each field on an expense answers one question only, and Settings makes adding and fixing these lists easy.
+
+**The fields after this change.**
+
+| Field | Question it answers | Example | Stored in |
+|---|---|---|---|
+| Category | What was it for? | Transport | `categories` |
+| Subcategory (optional) | What kind, more exactly? | Cab | `sources` (already belongs to one category) |
+| Tags (optional) | Any extra label | online, offline, trip | `expenses.tags` (text array, already exists) |
+| Paid from | Which money paid? | HDFC Savings, ICICI card, Cash | `expenses.account_id` (migration 001) |
+| Method | How it was paid | UPI, Card, Cash, Net banking, Wallet | `payment_modes` |
+
+No new migration is needed. The tables exist. Only the data and the screens change.
+
+**Why.** "Where" (sources) mixed two questions. Rapido, Petrol and Rent say what was bought. Online, Offline and E-Commerce say how it was bought. 10 expenses even used Food's "Online" under Donate, Shopping and Fashion. Reports like "all online spend" were impossible. Rule: if you cannot name the one question a field answers, split it.
+
+**Owner decisions.**
+- "Where" becomes subcategories inside each category. Online and offline become tags.
+- "Paid from" is the account. The method (UPI, Card) is a small fixed detail, later filled by SMS.
+- Only the owner's book (`00c30978...`, 172 expenses) is cleaned. The 2 other books belong to other logins and are not touched.
+
+**Data cleanup for the owner's book.**
+
+| Category | Today | After | Expenses |
+|---|---|---|---|
+| Transport | Rapido / uber | Cab | 74 |
+| Transport | City Travel, Long Travel | same names | 11 |
+| Transport | Petrol | Fuel | 1 |
+| Transport | Others, empty | no subcategory | 2 |
+| Food | Online | Delivery, tag `online` | 19 |
+| Food | EatOutside, Offline | Eat out, tag `offline` | 17 |
+| Groceries | Outside | Store, tag `offline` | 11 |
+| Groceries | QuickDelivery | Quick delivery, tag `online` | 3 |
+| Shopping | E-Commerce, Offline | no subcategory, tag `online` or `offline` | 16 |
+| Donate, Fashion | Online (Food's) | no subcategory, tag `online` | 7 |
+| Bills, Others | Others | no subcategory | 3 |
+
+- Unused subcategories stay: Movies, Subscription, Rent, Mobile Recharge, Electricity, Consultation, Medicine, Salon.
+- Method: `Credit Card` is renamed `Card`, because the account already says credit or debit. 122 expenses keep no method.
+- Assumed, not confirmed: Food "Offline" (5 expenses) means eating at a restaurant, so it joins "Eat out".
+- How to run it: one SQL script. First inside `BEGIN; ... ROLLBACK;` in the Supabase SQL Editor (a test run, nothing kept), then with `COMMIT`. Back up the 5 tables first (the owner keeps CSVs in `data_backup/`, git ignored).
+
+**Settings design (owner asked for it to be easy to add and understand).**
+
+One Categories screen. Each category shows its subcategories inside it.
+
+```
+Categories                                      + New
+Say what the money was for. Subcategories are optional.
+
+  Transport                         87 expenses   >
+    Cab   City travel   Long travel   Fuel   + Add
+  Food                              36 expenses   >
+    Delivery   Eat out   + Add
+```
+
+- Add: "+ Add" sits under each category. A new category gets suggestions (Transport gets Cab, Fuel, Metro).
+- Rename: tap a name. Old expenses follow, because they point at the id, not the text.
+- Delete: "74 expenses use Cab. Move them to:" and the owner picks. No expense is ever left without a label.
+- Order: most used first. No drag needed.
+- Method: a fixed list (UPI, Card, Cash, Net banking, Wallet) the owner switches on or off. No free typing, so "Card" and "Credit Card" cannot both appear again.
+- Each screen has one plain line saying what the list is for.
+
+**Add screen changes.**
+- "Where" becomes an optional "Subcategory" row under the chosen category.
+- Tags become tap chips: `online`, `offline` and recent tags. Typing `#tag` in the note still works.
+- "Paid via" becomes "Paid from" (the account). Method shows small under it.
+
+**Open items.**
+- Phone sync already removes categories, sources and payment modes the server no longer has (`FinanceRepository.sync()`, the prune lines). It ignores `deleted_at`, but nothing sets it today, since the web app and the phone both delete rows for real. If a soft delete is ever added, sync must skip rows with `deleted_at` set.
+- The web app saves the category, subcategory, method and note words as tags (`app/src/pages/Log.tsx`, `derivedTags`). The owner's book has 102 different tags, like `upi` 122 times and `transport` 90 times. So the phone offers only `online`, `offline` and tags typed as `#tag` as chips. The web Log screen should stop adding the auto words (web track, Part 8).
+- Some typed tags look like card names: `superaxiscard` (12), `upiitcard` (9), `amazonwallet` (5). A later step could turn them into "Paid from" accounts.
+- Built on 2026-12-01 (plan `docs/superpowers/plans/2026-12-01-categories-and-methods.md`): the Categories sheet, the payment methods on/off list, and the Add and Edit changes. Subcategory and method are optional on the phone. Editing an expense keeps its tags.
+- The web app still says "Source" and "Payment mode". The data stays correct. Rename its labels in the web track (Part 8).
+- Category icons wait for the owner's logo and icon style.
+- Merging categories (for example Fashion into Shopping) only if the owner asks.
+
+### 13.23 Money in one place: cards, people, QR pay, AI and extras (owner decisions 2026-12-01)
+
+**Goal in the owner's words.** Make money and finances easy to manage in one place. Everything must be free to run. The owner never pays to maintain it.
+
+**Map.**
+
+```
+RupiBook
++-- Cards      each credit card with its bills and benefits
++-- People     khata (who owes whom) and bill splits, one balance per person
++-- QR pay     scan a shop QR, get the best way to pay, open the pay app
++-- Ask AI     chat about your own money with your own free AI key
++-- Extras     weekly backup, loans and EMIs, insurance, goals, net worth
+```
+
+Build order, after the work already planned (13.22, income, SMS capture, investments):
+
+```
+Backup > Cards > People and splits > QR pay > Ask AI > Loans, insurance, goals
+```
+
+Why this order: backup first, because lost data is the one mistake that cannot be undone. QR pay needs card benefits. AI is most useful once the data is there.
+
+#### 13.23.1 Cards and their benefits
+
+What one card holds:
+
+| Part | Example |
+|---|---|
+| Bill day, due day, limit | already built (migration 002) |
+| Network | RuPay, Visa, Mastercard, Amex |
+| Reward rate per shop type | 5% on Amazon and Swiggy, 1% on the rest |
+| Points balance and value | 4,200 points, 1 point = 0.25 rupees |
+| Annual fee and waiver target | fee 1,000, waived on 1 lakh spend a year |
+| Lounge visits | 1 of 2 used this quarter |
+| Milestones and renewal month | 1 lakh spend gives a voucher, renews in March |
+
+Features:
+- Best card tip: "On Swiggy, use HDFC, 5% back".
+- Fee waiver alert: "Spend 20,000 more by March to skip the 500 fee".
+- Benefits come from the owner plus AI (owner decision). The owner adds a card, taps "Fill with AI", checks and saves. Fields filled by AI keep a "from AI, check with bank" tag until the owner edits or confirms them. Without an AI key, the owner types them.
+- Never store a full card number or CVV. Last 4 digits only.
+- No free API exists for Indian card benefits, and banks change offers often. That is why there is no built-in card list.
+
+#### 13.23.2 People: khata and splits
+
+Khata is a notebook of who owes whom. A split is a quick way to write khata lines. Both use one ledger, so a friend never shows two different balances. Rule: if two features track the same fact, store it once and show it twice.
+
+Khata:
+- One page per person with a running balance: "Ravi owes you 850".
+- Entries: you gave, you got, partial payback, due date, note. "Mark settled" closes it.
+- Remind on WhatsApp with a ready text. Settle with a UPI link that opens a pay app with the amount filled.
+
+Splits (owner decisions):
+- Only the owner records. Friends never need to sign in.
+- Split types: equal, by amount, by percent, by shares. Groups like Flat, Goa trip, Office lunch.
+- A split goes to khata only. Spending does not change until the owner decides.
+- One setting decides when the owner's share goes to spending: "Ask me when settled" (default), "Add by itself when settled", or "Only when I tap". Every group also has an "Add to spending" button. Extra choices hide under "More" on a group, so the screen stays clean.
+- The share lands on the date of the bill, not the settle date (owner decision). Example: a November trip settled in December raises November's total.
+- Only the owner's share counts as spending. The owner paid 1,200 for 3 people, so Food goes up by 400. The other 800 is money owed, not spending.
+
+Cases:
+
+| Case | What happens |
+|---|---|
+| Trip still going | Bills collect in the group. A line shows "Not in spending yet: 4,000". |
+| Everyone paid | One prompt: "Goa trip settled. Add your 4,000 to spending?" |
+| Friend never pays | "Write off 400" on that person. It asks if the 400 counts as the owner's spending. |
+| A friend paid for the owner | Same flow the other way. Paying them back adds the owner's share. |
+| Bank SMS shows 1,200 out | The SMS is linked to the split, so it is not added again as a new expense |
+
+Sharing a split (owner decision):
+- As an image: group name, every bill, who paid, who owes how much, and a UPI QR code. Shared like a photo on WhatsApp.
+- As a view link: a read-only page of the web app that shows live status. A friend who has the app opens it in the app.
+- Link safety: a long random code in the link, only that group is shown, the owner can turn it off, and it closes by itself when everyone has settled.
+
+#### 13.23.3 QR pay: scan, pick the best method, pay
+
+A shop's UPI QR holds text like `upi://pay?pa=cafecoffee@icici&pn=Cafe Coffee&mc=5812`. `pa` is where money goes. `pn` is the shop name. `mc` is the shop type (5812 is a restaurant).
+
+| Step | Possible? | Catch |
+|---|---|---|
+| Scan with the camera | yes, on the phone, free | none |
+| Read the shop name | yes, from `pn` | small shops sometimes show a person's name |
+| Know the category | often, from `mc` | many small shop QRs have no `mc`. Then the owner's past choice for that shop decides (`merchant_rules`, migration 003). |
+| Suggest the best method | yes, from card benefits | only RuPay credit cards can pay a UPI QR. Never suggest a Visa or Mastercard card here. |
+| Open GPay, PhonePe or super.money | yes, amount filled | some pay apps block or warn on payments opened by another app. Not tested yet. |
+| Log the expense after paying | often | the pay app returns "success" only sometimes. Otherwise the app asks "Did it go through?" |
+
+Example screen after a scan:
+
+```
+Cafe Coffee, Restaurant
+  Best: HDFC RuPay card on UPI     5% back, about 15
+  Next: super.money UPI            1% back
+  [Open in GPay]  [Open in super.money]  [Other app]
+```
+
+Pass the scanned QR text to the pay app unchanged. Verified merchant QRs carry a signature that breaks if the text is rebuilt.
+
+#### 13.23.4 Ask AI
+
+- The owner pastes a free key in Settings: Gemini, OpenRouter or NVIDIA. All three accept the same OpenAI style request, so one chat screen works for all. Each provider needs a base URL, a key and a model name.
+- The key stays on the phone only, encrypted with the Android Keystore. It never goes to Supabase.
+- The app does the math, the AI only talks. The app gives the AI small tools such as "total spend by category for a date range". The app computes exact numbers on the phone. The AI turns them into words. AI models are bad at adding numbers.
+- The AI can add or fill data when asked (owner decision). Examples: "add 250 for chai today, UPI" or "fill my HDFC Millennia benefits". The AI only suggests. The app shows a card with Save, Edit and Cancel. Nothing saves without the owner's tap, and every AI save can be undone.
+- Privacy: free AI tiers may keep messages to improve their models. Google says this for the Gemini free tier. Send totals and names, never account numbers, full card numbers or raw SMS text. Each answer has a "what the AI saw" view.
+- Free limits per day exist and change. When a limit is hit, show it plainly and suggest switching provider.
+
+#### 13.23.5 Extras (owner picked all four)
+
+- Weekly auto backup: the phone saves a full copy of the owner's data as a file every week. Supabase free has no backups.
+- Loans and EMIs the owner pays: amount left, EMI day, end date, interest paid. Tracking only, no lending, so it keeps the "no lending" rule in 13.1.
+- Insurance and renewals: policy, premium, renewal date, reminder before it is due. Yearly fees like card fees too.
+- Savings goals and net worth: goals like "Goa trip: 18,000 of 30,000". Net worth is accounts plus investments plus money people owe, minus loans and money the owner owes.
+
+#### 13.23.6 Free to run
+
+| Feature | Cost |
+|---|---|
+| Cards, khata, splits, goals, loans, insurance | 0, stored in the Supabase free tier |
+| Reminders | 0, made on the phone, no server |
+| UPI settle, WhatsApp remind, QR pay | 0, other apps do the sending and paying |
+| AI chat | 0 with a free key, daily limits apply |
+| Split view link | 0 if the web app is on a free host |
+
+#### 13.23.7 Open items
+
+- The view link needs the web app hosted. No hosting setup exists in the repo. Free hosts: Cloudflare Pages or GitHub Pages.
+- Whether pay apps accept a payment opened from RupiBook must be tested on the owner's phone.
+- Data model for cards, people, splits, loans, insurance and goals is not designed yet. It needs a new migration that follows the naming rules at the top of 001.
+- App lock with fingerprint is already planned (Part 3). It matters more now, because khata and the AI key are private.
+
+### 13.24 Accounts as the way you pay, Cash in hand, and moves (owner decisions 2026-12-01)
+
+**In one line.** You pick the real money an expense came from, every account shows its balance, and money moved between your own accounts (ATM, card bill) is a move, never spending or income.
+
+**Owner decisions.**
+- The Add screen has three modes: Expense, Income, Move.
+- The "Method" row (UPI, Card, Cash from Settings) is removed from Add and Edit. The account says how you paid. Old expenses keep their method. SMS capture can still fill it later in the background.
+- "Cash in hand" is an account of type Cash with a running balance, so the owner knows what is in the wallet without opening it.
+- An ATM withdrawal is a move: from the bank account to Cash in hand. Paying a credit card bill is a move from the bank to the card.
+
+**Add screen.**
+
+| Mode | Rows |
+|---|---|
+| Expense | Category, Subcategory, Paid from, Tags, Note |
+| Income | Source, Received into, Tags, Note |
+| Move | From, To, Note |
+
+- "Paid from" stays optional but starts on the account used last. Without an account an expense changes no balance.
+- A move needs From and To, and they must differ.
+
+**Balances.**
+
+| Account | Starts at | Goes up | Goes down |
+|---|---|---|---|
+| Bank, wallet, Cash in hand | the balance typed by the owner | income, moves in | spending, moves out |
+| Credit card (shown as "Owed") | what the owner owes when typed | spending on it | bill paid (a move in) |
+
+- The starting balance has a date ("balance as of"). Only rows on or after that moment change the balance, so old expenses never pull today's balance down.
+- Example: Cash in hand starts at 500. ATM 2,000 moves in, chai 150 is paid in cash. Cash is 500 + 2,000 - 150 = 2,350. HDFC goes down 2,000. Spending this month counts only the 150.
+
+**Count my cash.** The owner types what is really in the wallet.
+- Less than the app shows: the gap is saved as an expense in "Cash I forgot to log", from Cash in hand, so the balance and spending both become true.
+- More than the app shows: the starting balance and its date are reset to the counted amount. No fake income is created.
+- Bank and card accounts get "Set balance", which only resets the starting balance and its date.
+
+**Other calls (agent, approved with the design).**
+- "Cash in hand" is not created silently. My Money shows an "Add cash in hand" button that asks how much cash there is now.
+- The Payment methods screen in Settings is hidden, because Add no longer uses it. The data stays.
+- Moves never count in spending, income, budgets, Stats or the web app. Migration 004 limits the web view and budget alerts to `type = 'expense'`.
+
+**Data (folded into migration 004, which the owner has not run yet).**
+- `categories.kind` also allows `transfer`. Each book gets one hidden "Move" category, because `expenses.category_id` is required. Pickers on the phone and the web show only `expense` or `income` kinds.
+- `accounts.balance_at` (timestamp, nullable): the moment the starting balance was true. Null means the account's `created_at`.
+- A move row: `type = 'transfer'`, `account_id` is From, `to_account_id` is To (live since 003).
+- Phone database version 4 adds `to_account_id` to expenses and `balance_at` to accounts.
+
+**Built 2026-12-01** (plan `docs/superpowers/plans/2026-12-01-accounts-cash-moves.md`). Add has Expense, Income and Move. The Method row is gone from Add and Edit, and the Settings row is hidden. My Money shows each balance (Owed for cards), "Add cash in hand", "Count my cash" or "Set balance", and the last 5 moves. Phone database version 4. Checked in demo mode: 500 + 2,000 - 150 = 2,350, then a count of 2,300 logged 50.
+
+**Open items.**
+- Money moved to a person (khata) is a different feature (13.23.2).
+- Cash withdrawn abroad or in another currency is out of scope.
+
+### 13.25 Bottom tabs for the full app (owner decisions 2026-12-01)
+
+**In one line.** Five tabs, each answering one question, with the most used action in the centre.
+
+```
+Home      Money      ( + )      Khata      Ask AI
+```
+
+| Tab | Its one question | What lives inside |
+|---|---|---|
+| Home (opens at launch, today's Stats) | How am I doing this month? | Spending and budget, money in and out, insights, upcoming bills and EMIs, SMS drafts waiting for a yes. Search stays at the top. |
+| Money (today's My Money) | What do I have and owe? | Net worth on top, accounts with balances, Cash in hand, cards and their benefits, investments, loans, insurance, goals |
+| + Add (centre) | Log something now | Expense, Income, Move, and a scan button for QR pay |
+| Khata | Who owes whom? | Opens on "You'll get" and "You owe", with People and Splits switches. Settle up and the share link live here. |
+| Ask AI (right end) | Ask or tell anything | Chat that reads the owner's data and adds entries when asked |
+
+**Owner decisions.**
+- The first tab is called Home, because it is the page that opens with the app. "Dashboard" may be used as the page title.
+- The fourth tab is called Khata and opens straight on the balances, not on a menu. Khata and splits are one idea (money between the owner and other people), and a split goes into the khata first (13.23.2).
+- Cards and their benefits live in Money, next to the accounts they are.
+
+**Rule for every new feature.** Ask one question: is it about me and other people, about my money, or doing something now? The answer picks the tab (Khata, Money or Add). No hub or "More" tab, because a tab that collects anything new hides things.
+
+**Why (rejected options).**
+- A "Dashboard" label: long words get cut off in a 5 tab bar at large font sizes.
+- A menu as the Khata start screen: it costs one more tap on every visit to serve rare tools.
+- AI as a floating button on every screen: it covers content and competes with Add.
+- Separate tabs for cards or investments: they are checked rarely and belong with the money they are.
+
+**Built (2026-12-02).** The bar shows Home, Add and Money, with Add in the middle and always in the brand colour. When Khata and Ask AI land, Money moves to the second slot and Add stays in the middle.
+
+**Rollout.** The bar shows a tab only once its feature exists, so it never shows an empty tab. Build after 13.24, because Money gets its new shape there. The bell and the avatar (Settings) stay in the top bar on every tab.

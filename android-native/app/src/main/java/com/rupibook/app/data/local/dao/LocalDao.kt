@@ -18,6 +18,12 @@ interface LocalDao {
   @Upsert suspend fun upsertScores(rows: List<CreditScoreEntity>)
   @Upsert suspend fun upsertNotes(rows: List<NotificationEntity>)
   @Upsert suspend fun upsertSettings(rows: List<SettingEntity>)
+  @Upsert suspend fun upsertHoldings(rows: List<com.rupibook.app.data.local.entity.HoldingEntity>)
+  @Query("SELECT * FROM holdings WHERE book_id = :b AND deleted_at IS NULL ORDER BY created_at")
+  fun holdings(b: UUID): Flow<List<com.rupibook.app.data.local.entity.HoldingEntity>>
+  @Query("SELECT * FROM holdings WHERE book_id = :b AND sync_status = :s") suspend fun holdingsWith(b: UUID, s: SyncStatus): List<com.rupibook.app.data.local.entity.HoldingEntity>
+  @Query("SELECT * FROM holdings WHERE id = :id") suspend fun holding(id: UUID): com.rupibook.app.data.local.entity.HoldingEntity?
+  @Query("DELETE FROM holdings WHERE id IN (:ids)") suspend fun deleteHoldings(ids: List<UUID>)
 
   @Query("SELECT * FROM accounts WHERE book_id = :b AND deleted_at IS NULL AND archived = 0 ORDER BY type, name")
   fun accounts(b: UUID): Flow<List<AccountEntity>>
@@ -29,8 +35,12 @@ interface LocalDao {
   fun settings(b: UUID): Flow<List<SettingEntity>>
 
   @Query("SELECT * FROM accounts WHERE id = :id") suspend fun account(id: UUID): AccountEntity?
+  @Query("SELECT * FROM credit_scores WHERE id = :id") suspend fun score(id: UUID): CreditScoreEntity?
+  @Query("SELECT * FROM notifications WHERE id = :id") suspend fun note(id: UUID): NotificationEntity?
   @Query("SELECT * FROM book_settings WHERE book_id = :b AND `key` = :k") suspend fun setting(b: UUID, k: String): SettingEntity?
 
+  @Query("SELECT (SELECT COUNT(*) FROM accounts WHERE sync_status = 'PENDING') + (SELECT COUNT(*) FROM credit_scores WHERE sync_status = 'PENDING') + (SELECT COUNT(*) FROM book_settings WHERE sync_status = 'PENDING') + (SELECT COUNT(*) FROM holdings WHERE sync_status = 'PENDING')")
+  suspend fun unsentAll(): Int
   @Query("SELECT * FROM accounts WHERE book_id = :b AND sync_status = :s") suspend fun accountsWith(b: UUID, s: SyncStatus): List<AccountEntity>
   @Query("SELECT * FROM credit_scores WHERE book_id = :b AND sync_status = :s") suspend fun scoresWith(b: UUID, s: SyncStatus): List<CreditScoreEntity>
   @Query("SELECT * FROM notifications WHERE book_id = :b AND sync_status = :s") suspend fun notesWith(b: UUID, s: SyncStatus): List<NotificationEntity>

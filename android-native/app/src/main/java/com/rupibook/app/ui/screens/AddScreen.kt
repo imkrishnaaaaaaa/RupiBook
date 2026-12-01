@@ -86,62 +86,102 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
   var mode by rememberSaveable { mutableStateOf<UUID?>(null) }
   var acct by rememberSaveable { mutableStateOf<UUID?>(null) }
   var note by rememberSaveable { mutableStateOf("") }
+  var tags by rememberSaveable { mutableStateOf(listOf<String>()) }
+  // "expense", "income" or "move". Income uses its own sources. A move goes between two of the owner's accounts.
+  var kind by rememberSaveable { mutableStateOf("expense") }
+  val income = kind == "income"
+  val moving = kind == "move"
+  var toAcct by rememberSaveable { mutableStateOf<UUID?>(null) }
+  // Starts on the account used last, so the usual case needs no tap. Only once, so a cleared choice stays cleared.
+  var acctPicked by rememberSaveable { mutableStateOf(false) }
+  LaunchedEffect(data.loaded) {
+    if (data.loaded && !acctPicked) { acctPicked = true; if (acct == null) acct = data.spending.firstOrNull { it.accountId != null }?.accountId }
+  }
+  var addingSources by remember { mutableStateOf(false) }
   // null means "now", read fresh at save time so an idle screen never saves an old clock.
   var whenMs by rememberSaveable { mutableStateOf<Long?>(null) }
   // Blocks a second tap while the first save is still running, so one tap is one expense.
   var saving by remember { mutableStateOf(false) }
   var copy by remember { mutableStateOf<Pair<ExpenseEntity, Int>?>(null) }
-  LaunchedEffect(data.categories) { if (cat == null || data.category(cat) == null) cat = data.categories.firstOrNull()?.id }
+  val cats = if (income) data.incomeCategories else data.categories
+  // Keyed on the mode too: Move and Expense share one list, so a switch back must pick again.
+  LaunchedEffect(cats, kind) { if (cat == null || cats.none { it.id == cat }) cat = cats.firstOrNull()?.id }
   val sources = data.sources.filter { it.categoryId == null || it.categoryId == cat }
   val paise = toPaise(amount)
-  // Same rules as the web app: a source and a payment mode are needed when any exist.
+  // Only amount and category are needed. Subcategory, account and method are extra detail.
   val blocker = when {
     paise <= 0 -> "Enter an amount"
-    cat == null -> "Pick a category"
-    sources.isNotEmpty() && sources.none { it.id == src } -> "Pick where"
-    data.modes.isNotEmpty() && mode == null -> "Pick how you paid"
+    moving -> com.rupibook.app.finance.Balances.moveProblem(acct, toAcct)
+    cat == null -> if (income) "Pick a source" else "Pick a category"
     else -> null
   }
+  val tagChoices = remember(data.expenses) { com.rupibook.app.finance.Catalog.tagChoices(data.expenses) }
 
   fun save() {
     if (saving || blocker != null) return
     saving = true
     val at = whenMs ?: System.currentTimeMillis()
     scope.safeLaunch(toast, finally = { saving = false }) {
+      if (moving) {
+        f.saveMove(null, acct!!, toAcct!!, paise, note, kotlinx.datetime.Instant.fromEpochMilliseconds(at))
+        val moved = money(paise)
+        amount = ""; note = ""; whenMs = null
+        toast.show("Moved $moved")
+        return@safeLaunch
+      }
       run {
-        val id = f.saveExpense(null, paise, cat!!, src, mode, note, kotlinx.datetime.Instant.fromEpochMilliseconds(at), acct)
-        val saved = paise
-        amount = ""; note = ""; whenMs = null; copy = null
-        toast.show("Saved ${money(saved)}", "Undo" to { f.deleteExpense(id) })
+        val type = if (income) com.rupibook.app.domain.model.TransactionType.INCOME else com.rupibook.app.domain.model.TransactionType.EXPENSE
+        val id = f.saveExpense(null, paise, cat!!, src.takeUnless { income }, mode.takeUnless { income }, note,
+          kotlinx.datetime.Instant.fromEpochMilliseconds(at), acct, extraTags = tags, type = type)
+        val saved = (if (income) "+" else "") + money(paise)
+        amount = ""; note = ""; tags = emptyList(); whenMs = null; copy = null
+        toast.show("Saved $saved", "Undo" to { f.deleteExpense(id) })
       }
     }
   }
 
   // Three parts: the amount stays fixed on top, only the options scroll, the keypad stays at the bottom.
   Column(Modifier.fillMaxSize().padding(contentPadding)) {
+      ChipRail(listOf("expense", "income", "move"), { it == kind }, { it.replaceFirstChar(Char::uppercase) }, {
+        if (it != kind && !saving) { kind = it; cat = null; src = null; mode = null; toAcct = null }
+      })
       AnimatedContent(
-        targetState = if (amount.isEmpty()) "₹0" else "₹" + amount, label = "amount",
+        targetState = (if (income) "+₹" else "₹") + amount.ifEmpty { "0" }, label = "amount",
         transitionSpec = { (slideInVertically(tween(Motion.SMALL, easing = Motion.EaseOut)) { it / 3 } + fadeIn()) togetherWith fadeOut(tween(Motion.PRESS)) },
         modifier = Modifier.fillMaxWidth().padding(vertical = Space.md),
-      ) { Text(it, style = RupiType.entry, color = if (amount.isEmpty()) c.text3 else c.text1, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+      ) { Text(it, style = RupiType.entry, color = when { amount.isEmpty() -> c.text3; income -> c.brand; else -> c.text1 }, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
     Box(Modifier.weight(1f)) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-      FieldLabel("Category", required = true)
-      ChipRail(data.categories, { it.id == cat }, { it.name }, { cat = it.id; src = null })
-      if (sources.isNotEmpty()) {
-        FieldLabel("Where", required = true)
+      if (moving) {
+        FieldLabel("From", required = true)
+        ChipRail(data.accounts.map<AccountEntity, AccountEntity?> { it } + null, { it != null && it.id == acct }, { it?.name ?: "+ Add account" }, {
+          if (it == null) onAddAccount() else acct = it.id
+        })
+        FieldLabel("To", required = true)
+        ChipRail(data.accounts, { it.id == toAcct }, { it.name }, { toAcct = it.id })
+        Text("Like cash from the ATM, or paying your card bill. It never counts as spending or income.",
+          style = RupiType.caption, color = c.text3, modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
+      } else {
+      FieldLabel(if (income) "Source" else "Category", required = true)
+      if (income && cats.isEmpty()) {
+        // Created only on this tap, so the owner sees what gets added.
+        ChipRail(listOf("Add the usual income sources"), { false }, { if (addingSources) "Adding…" else it }, {
+          if (!addingSources) { addingSources = true; scope.safeLaunch(toast, finally = { addingSources = false }) { f.addIncomeDefaults() } }
+        })
+      } else ChipRail(cats, { it.id == cat }, { it.name }, { cat = it.id; src = null })
+      if (!income && sources.isNotEmpty()) {
+        FieldLabel("Subcategory")
         ChipRail(sources, { it.id == src }, { it.name }, { src = if (src == it.id) null else it.id })
       }
-      if (data.modes.isNotEmpty()) {
-        FieldLabel("Paid via", required = true)
-        ChipRail(data.modes, { it.id == mode }, { it.name }, { mode = if (mode == it.id) null else it.id })
-      }
-      FieldLabel("Paid from")
+      FieldLabel(if (income) "Received into" else "Paid from")
       ChipRail(data.accounts.map<AccountEntity, AccountEntity?> { it } + null, { it != null && it.id == acct }, { it?.name ?: "+ Add account" }, {
         if (it == null) onAddAccount() else acct = if (acct == it.id) null else it.id
       })
+      FieldLabel("Tags")
+      ChipRail(tagChoices, { it in tags }, { it }, { t -> tags = if (t in tags) tags - t else tags + t })
+      }
       Box(Modifier.padding(Space.lg).fillMaxWidth().clip(RoundedCornerShape(Radius.control)).background(c.surface).padding(Space.lg)) {
-        if (note.isEmpty()) Text("Add a note, #tags become tags", style = RupiType.body, color = c.text3)
+        if (note.isEmpty()) Text("Add a note. #word also adds a tag", style = RupiType.body, color = c.text3)
         BasicTextField(note, { note = it }, textStyle = RupiType.body.copy(color = c.text1), cursorBrush = SolidColor(c.brand), modifier = Modifier.fillMaxWidth())
       }
       // Room under the floating time pill, so the note can scroll clear of it.
@@ -151,16 +191,17 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
     }
     Keypad { amount = typeKey(amount, it) }
     PrimaryButton(
-      blocker ?: "Save ${money(paise)}",
+      blocker ?: if (moving) "Move ${money(paise)}" else "Save ${if (income) "+" else ""}${money(paise)}",
       enabled = blocker == null && !saving, loading = saving,
       modifier = Modifier.padding(horizontal = Space.lg, vertical = Space.md),
       onClick = {
         if (saving) return@PrimaryButton
+        if (moving) { save(); return@PrimaryButton }
         saving = true
         val at = whenMs ?: System.currentTimeMillis()
         scope.safeLaunch(toast) {
           // Unlock only around the check. save() locks again for the real write.
-          val found = try { f.likelyCopy(DupFacts(paise, at, cat, mode, src, acct), null) } finally { saving = false }
+          val found = try { f.likelyCopy(DupFacts(paise, at, cat, mode, src, acct, income), null) } finally { saving = false }
           if (found == null) save() else copy = found
         }
       },

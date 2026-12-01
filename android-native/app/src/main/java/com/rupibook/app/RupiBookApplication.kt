@@ -41,6 +41,10 @@ class RupiBookApplication : Application() {
       PeriodicWorkRequestBuilder<com.rupibook.app.work.ReminderWorker>(1, TimeUnit.DAYS).build(),
     )
     WorkManager.getInstance(this).enqueueUniquePeriodicWork(
+      "rupibook_backup", ExistingPeriodicWorkPolicy.KEEP,
+      PeriodicWorkRequestBuilder<com.rupibook.app.work.BackupWorker>(7, TimeUnit.DAYS).build(),
+    )
+    WorkManager.getInstance(this).enqueueUniquePeriodicWork(
       "rupibook_sync",
       ExistingPeriodicWorkPolicy.KEEP,
       request

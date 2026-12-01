@@ -98,6 +98,7 @@ private class MonthStats(data: BookData) {
 fun StatsScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onSearch: () -> Unit, contentPadding: PaddingValues) {
   val c = rupi
   val s = remember(data) { MonthStats(data) }
+  val inOut = remember(data) { com.rupibook.app.finance.InOut.months(data.expenses, YearMonth.now(zone), 6, zone) }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
     item { SearchPill(onSearch) }
     // Until the phone database answers, any number here would be a guess, so show placeholders.
@@ -128,6 +129,17 @@ fun StatsScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onSearch: () ->
         }
         Spacer(Modifier.height(Space.lg))
         DailyBars(s.daily)
+      }
+    }
+    // Shown only once some income exists, so people who track spending alone see no empty card.
+    if (inOut.any { it.inPaise > 0 }) {
+      item { SectionTitle("Money in and out", Modifier.padding(top = Space.lg)) }
+      val ym = YearMonth.now(zone)
+      val bySource = data.income.filter { YearMonth.from(it.spentAt.localDate()) == ym }
+        .groupBy { data.category(it.categoryId)?.name ?: "Other" }.map { (n, v) -> n to v.sumOf { it.amount } }.sortedByDescending { it.second }
+      item { RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) { InOutCard(inOut, bySource) } }
+      items(data.income.filter { YearMonth.from(it.spentAt.localDate()) == ym }, key = { "in-" + it.id }) {
+        ExpenseRow(it, data, { onOpen(it) }, modifier = Modifier.animateItem())
       }
     }
     if (data.spending.isEmpty()) {
@@ -297,6 +309,46 @@ private fun DailyBars(days: List<Long>) {
 private fun short(paise: Long): String {
   val r = paise / 100.0
   return when { r >= 100_000 -> "%.1fL".format(r / 100_000); r >= 1_000 -> "%.1fk".format(r / 1_000); else -> "%.0f".format(r) }
+}
+
+@Composable
+private fun InOutCard(months: List<com.rupibook.app.finance.MonthInOut>, bySource: List<Pair<String, Long>>) {
+  val c = rupi
+  val m = months.last()
+  Row(Modifier.fillMaxWidth()) {
+    listOf(Triple("In", "+" + money(m.inPaise), c.brand), Triple("Out", money(m.outPaise), c.text1),
+      Triple("Saved", (if (m.saved < 0) "-" else "") + money(kotlin.math.abs(m.saved)), if (m.saved < 0) c.danger else c.text1)).forEach { (label, value, color) ->
+      Column(Modifier.weight(1f)) {
+        Text(label, style = RupiType.caption, color = c.text2)
+        Text(value, style = RupiType.money, color = color)
+      }
+    }
+  }
+  Text(
+    when (val r = m.rate) { null -> "No income yet this month"; in 0..100 -> "$r% of this month's income saved"; else -> "Spent more than came in this month" },
+    style = RupiType.caption, color = c.text2, modifier = Modifier.padding(top = Space.sm, bottom = Space.lg),
+  )
+  bySource.forEach { (name, paise) ->
+    Row(Modifier.fillMaxWidth().padding(bottom = Space.sm)) {
+      Text(name, style = RupiType.body, color = c.text1, modifier = Modifier.weight(1f))
+      Text("+" + money(paise), style = RupiType.money, color = c.brand)
+    }
+  }
+  if (bySource.isNotEmpty()) Spacer(Modifier.height(Space.md))
+  // Two bars a month: money in in the brand colour, money out in grey.
+  val max = months.maxOf { maxOf(it.inPaise, it.outPaise) }.coerceAtLeast(1)
+  Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
+    months.forEach { mo ->
+      Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+          listOf(mo.inPaise to c.brand, mo.outPaise to c.surface3).forEach { (v, col) ->
+            Box(Modifier.width(10.dp).height((90f * v / max).coerceAtLeast(2f).dp).clip(RoundedCornerShape(Radius.control / 2)).background(col))
+          }
+        }
+        Text(mo.month.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()), style = RupiType.caption, color = c.text3, modifier = Modifier.padding(top = Space.sm))
+      }
+    }
+  }
 }
 
 @Composable

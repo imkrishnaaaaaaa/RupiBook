@@ -14,6 +14,7 @@ import com.rupibook.app.data.session.Session
 import com.rupibook.app.data.session.SessionStore
 import com.rupibook.app.domain.model.SyncStatus
 import com.rupibook.app.domain.model.TransactionType
+import androidx.room.withTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -103,7 +104,8 @@ class FinanceRepository(
   private suspend fun finishSignIn(s: com.rupibook.app.data.session.Session) {
     // After an expired session the phone kept the old user's rows. Keep them for the same user only.
     val last = store.lastUserId
-    if (last != null && last != s.userId) db.clearAllTables()
+    // Sign-in runs on the main thread, and Room refuses a clear there.
+    if (last != null && last != s.userId) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { db.clearAllTables() }
     store.lastUserId = null
     notice.value = null
     store.save(s)
@@ -113,9 +115,9 @@ class FinanceRepository(
 
   /** Items on this phone the server does not have. Sign out asks before it deletes them. */
   suspend fun unsentCount(): Int {
-    val b = book() ?: return 0
+    book() ?: return 0
     if (!isDemo()) runCatching { sync() }
-    return dao.unsentCount(b) + money.unsentCount(b)
+    return dao.unsentCount() + money.unsentCount()
   }
 
   fun failedCount() = book()?.let(dao::failedCount) ?: emptyFlow()
@@ -127,10 +129,13 @@ class FinanceRepository(
     store.recoveryPending = false
     needsNewPassword.value = false
     store.lastUserId = null
+    val token = store.session.value?.accessToken?.takeIf { !isDemo() }
+    // Signed out at once, so nothing new is logged into rows about to be wiped.
+    store.save(null)
     scope.launch {
-      if (!isDemo()) api.logout()
-      store.save(null)
-      db.clearAllTables()
+      // The lock waits for a running sync, so it cannot write rows back after the wipe.
+      lock.withLock { db.clearAllTables() }
+      token?.let { api.logout(it) }
     }
   }
 
@@ -169,10 +174,10 @@ class FinanceRepository(
       dao.upsertBooks(listOf(BookEntity(bookId, userId, "Personal", now, now, null, SyncStatus.SYNCED)))
       // Accounts go up before expenses, because expenses point at them.
       money.sync(bookId)
-      val failed = pushPending(bookId)
+      val failed = pushPending()
       val b = "book_id=eq.$bookId"
       val cats = api.select("categories", "select=*&$b").map { it.jsonObject }.map {
-        CategoryEntity(it.uuid("id")!!, bookId, it.str("name")!!, it.str("icon"), it.int("sort"), now, now, null, SyncStatus.SYNCED)
+        CategoryEntity(it.uuid("id")!!, bookId, it.str("name")!!, it.str("icon"), it.int("sort"), now, now, null, SyncStatus.SYNCED, kind = it.str("kind") ?: "expense")
       }
       val srcs = api.select("sources", "select=*&$b").map { it.jsonObject }.map {
         SourceEntity(it.uuid("id")!!, bookId, it.uuid("category_id"), it.str("name")!!, it.int("sort"), now, now, null, SyncStatus.SYNCED)
@@ -196,10 +201,13 @@ class FinanceRepository(
         if (page.size < 1000) break
         offset += 1000
       }
-      val unsent = (dao.expenseIdsWithStatus(bookId, SyncStatus.PENDING) + dao.expenseIdsWithStatus(bookId, SyncStatus.FAILED)).toSet()
-      dao.upsertExpenses(remote.filter { it.id !in unsent })
-      val remoteIds = remote.map { it.id }.toSet()
-      dao.deleteExpenses(dao.expenseIdsWithStatus(bookId, SyncStatus.SYNCED).filter { it !in remoteIds })
+      // One transaction, so an edit saved mid-pull is either seen as unsent or saved after, never overwritten.
+      db.withTransaction {
+        val unsent = (dao.expenseIdsWithStatus(bookId, SyncStatus.PENDING) + dao.expenseIdsWithStatus(bookId, SyncStatus.FAILED)).toSet()
+        dao.upsertExpenses(remote.filter { it.id !in unsent })
+        val remoteIds = remote.map { it.id }.toSet()
+        dao.deleteExpenses(dao.expenseIdsWithStatus(bookId, SyncStatus.SYNCED).filter { it !in remoteIds })
+      }
       // Children before parents: stale expenses are gone, so unused categories can go now.
       dao.pruneCategories(bookId, cats.map { it.id }); dao.pruneSources(bookId, srcs.map { it.id })
       dao.pruneModes(bookId, modes.map { it.id }); dao.pruneBudgets(bookId, buds.map { it.id })
@@ -218,10 +226,9 @@ class FinanceRepository(
   }
 
   /** Uploads each waiting row on its own, so one bad row does not stop the rest. Returns how many failed. */
-  private suspend fun pushPending(bookId: UUID): Int {
+  private suspend fun pushPending(): Int {
     var failed = 0
-    val rows = dao.expensesWithStatus(bookId, SyncStatus.PENDING) + dao.expensesWithStatus(bookId, SyncStatus.FAILED)
-    for (e in rows) {
+    for (e in dao.unsentExpenses()) {
       try {
         if (e.deletedAt != null) { api.delete("expenses", e.id.toString()); dao.dropDeleted(e.id) }
         else { api.upsert("expenses", listOf(e.toJson())); dao.markSynced(e.id, e.updatedAt) }
@@ -237,16 +244,18 @@ class FinanceRepository(
 
   suspend fun saveExpense(
     id: UUID? = null, amountPaise: Long, categoryId: UUID, sourceId: UUID?, modeId: UUID?,
-    notes: String, spentAt: Instant, accountId: UUID? = null,
+    notes: String, spentAt: Instant, accountId: UUID? = null, extraTags: Collection<String> = emptyList(),
+    type: TransactionType = TransactionType.EXPENSE, toAccountId: UUID? = null,
   ): UUID {
     val bookId = book() ?: error("No book")
     val now = Clock.System.now()
     val old = id?.let { dao.expense(it) }
     val e = ExpenseEntity(
-      id = id ?: UUID.randomUUID(), bookId = bookId, amount = amountPaise, type = TransactionType.EXPENSE,
+      id = id ?: UUID.randomUUID(), bookId = bookId, amount = amountPaise, type = type,
       categoryId = categoryId, sourceId = sourceId, paymentModeId = modeId, accountId = accountId,
-      notes = notes.trim(), tags = tagsFrom(notes), spentAt = spentAt,
+      notes = notes.trim(), tags = com.rupibook.app.finance.Catalog.mergeTags(tagsFrom(notes), extraTags), spentAt = spentAt,
       createdAt = old?.createdAt ?: now, updatedAt = now, deletedAt = null, syncStatus = SyncStatus.PENDING,
+      toAccountId = toAccountId,
     )
     val before = dao.expenses(bookId).first()
     dao.upsertExpenses(listOf(e))
@@ -258,16 +267,17 @@ class FinanceRepository(
   // Settings writes go straight to the server, like the web app, then refresh the phone copy.
   // They need the internet. Demo mode only changes the phone copy.
 
-  suspend fun addCatalog(table: String, name: String, categoryId: UUID? = null) {
+  suspend fun addCatalog(table: String, name: String, categoryId: UUID? = null, kind: String = "expense") {
     val b = book() ?: return
     val row = buildJsonObject {
       put("id", UUID.randomUUID().toString()); put("book_id", b.toString()); put("name", name.trim()); put("sort", 999)
       if (table == "sources") put("category_id", categoryId?.toString())
+      if (table == "categories") put("kind", kind)
     }
     if (isDemo()) {
       val now = Clock.System.now(); val id = UUID.fromString(row.str("id"))
       when (table) {
-        "categories" -> dao.upsertCategories(listOf(CategoryEntity(id, b, name.trim(), null, 999, now, now, null, SyncStatus.SYNCED)))
+        "categories" -> dao.upsertCategories(listOf(CategoryEntity(id, b, name.trim(), null, 999, now, now, null, SyncStatus.SYNCED, kind = kind)))
         "sources" -> dao.upsertSources(listOf(SourceEntity(id, b, categoryId, name.trim(), 999, now, now, null, SyncStatus.SYNCED)))
         else -> dao.upsertModes(listOf(PaymentModeEntity(id, b, name.trim(), 999, now, now, null, SyncStatus.SYNCED)))
       }
@@ -276,15 +286,91 @@ class FinanceRepository(
     api.upsert(table, listOf(row)); sync()
   }
 
-  /** Fails with a plain message when expenses still use the row, the same rule the web app shows. */
-  suspend fun deleteCatalog(table: String, id: UUID) {
+  /** Adds the usual sources of money in, skipping names a spending category already uses. One server call. */
+  suspend fun addIncomeDefaults() {
     val b = book() ?: return
-    val used = dao.expenses(b).first().any { it.categoryId == id || it.sourceId == id || it.paymentModeId == id }
-    if (used) throw IllegalStateException("Expenses still use this. Move them to another one first.")
-    if (!isDemo()) api.delete(table, id.toString())
-    when (table) { "categories" -> dao.pruneCategories(b, dao.categories(b).first().map { it.id } - id)
-      "sources" -> dao.pruneSources(b, dao.sources(b).first().map { it.id } - id)
-      else -> dao.pruneModes(b, dao.modes(b).first().map { it.id } - id) }
+    val names = com.rupibook.app.finance.Catalog.incomeDefaults(dao.categories(b).first().map { it.name })
+    if (names.isEmpty()) return
+    val now = Clock.System.now()
+    val rows = names.mapIndexed { i, n -> CategoryEntity(UUID.randomUUID(), b, n, null, i, now, now, null, SyncStatus.SYNCED, kind = "income") }
+    if (isDemo()) { dao.upsertCategories(rows); return }
+    api.upsert("categories", rows.map { r -> buildJsonObject {
+      put("id", r.id.toString()); put("book_id", b.toString()); put("name", r.name); put("sort", r.sort); put("kind", "income")
+    } })
+    sync()
+  }
+
+  /**
+   * The id of this app-made category, created on first use. A same-named category of another kind is
+   * never reused, so a spending category called "Move" can never collect moves. Names are unique per book,
+   * so that case gets a longer name.
+   */
+  private suspend fun ensureCategory(name: String, kind: String): UUID {
+    val b = book() ?: error("No book")
+    val all = dao.categories(b).first()
+    all.firstOrNull { it.kind == kind && (kind == "transfer" || it.name.equals(name, ignoreCase = true)) }?.let { return it.id }
+    val free = if (all.any { it.name.equals(name, ignoreCase = true) }) "$name (app)" else name
+    addCatalog("categories", free, kind = kind)
+    return dao.categories(b).first().first { it.kind == kind && it.name.equals(free, ignoreCase = true) }.id
+  }
+
+  /** Money between two of the owner's own accounts, like an ATM withdrawal. Never spending or income. */
+  suspend fun saveMove(id: UUID?, from: UUID, to: UUID, paise: Long, notes: String, at: Instant): UUID =
+    saveExpense(id, paise, ensureCategory(MOVE_CATEGORY, "transfer"), null, null, notes, at, from, type = TransactionType.TRANSFER, toAccountId = to)
+
+  /**
+   * The owner counted the cash. Missing money was spent without a log, so it becomes an expense.
+   * Extra money only resets the starting balance, so no fake income appears.
+   */
+  suspend fun countCash(account: com.rupibook.app.data.local.entity.AccountEntity, counted: Long) {
+    val b = book() ?: return
+    val gap = com.rupibook.app.finance.Balances.countGap(com.rupibook.app.finance.Balances.of(account, dao.expenses(b).first()), counted)
+    when {
+      gap > 0 -> saveExpense(null, gap, ensureCategory(FORGOT_CATEGORY, "expense"), null, null, "Found when counting cash", Clock.System.now(), account.id)
+      gap < 0 -> money.setBalance(account, counted)
+    }
+  }
+
+  suspend fun renameCatalog(table: String, id: UUID, name: String) {
+    val b = book() ?: return
+    val n = name.trim()
+    if (!isDemo()) { api.patch(table, "id=eq.$id", buildJsonObject { put("name", n) }); sync(); return }
+    when (table) {
+      "categories" -> dao.categories(b).first().firstOrNull { it.id == id }?.let { dao.upsertCategories(listOf(it.copy(name = n))) }
+      "sources" -> dao.sources(b).first().firstOrNull { it.id == id }?.let { dao.upsertSources(listOf(it.copy(name = n))) }
+      else -> dao.modes(b).first().firstOrNull { it.id == id }?.let { dao.upsertModes(listOf(it.copy(name = n))) }
+    }
+  }
+
+  /**
+   * Moves every expense off the row to `to`, then deletes the row. A category with expenses needs
+   * a target, because an expense must have one. A null target for a used category makes the server
+   * refuse the delete. Server first, so a failed call leaves the phone unchanged. If a later server
+   * call fails, the earlier moves stay on the server. Each call is safe to send twice, so a retry finishes the job.
+   */
+  suspend fun moveAndDelete(table: String, id: UUID, to: UUID?) {
+    val b = book() ?: return
+    val subs = if (table == "categories") dao.sources(b).first().filter { it.categoryId == id }.map { it.id } else emptyList()
+    if (!isDemo()) {
+      val now = Clock.System.now().toString()
+      val col = when (table) { "categories" -> "category_id"; "sources" -> "source_id"; else -> "payment_mode_id" }
+      // The server deletes a category's subcategories with it, so any expense using one, even in another category, lets go first.
+      if (subs.isNotEmpty()) api.patch("expenses", "book_id=eq.$b&source_id=in.(${subs.joinToString(",")})",
+        buildJsonObject { put("source_id", null as String?); put("updated_at", now) })
+      // Always sent: the server may hold expenses this phone has not pulled yet. Zero matches is fine.
+      if (table != "categories" || to != null) api.patch("expenses", "book_id=eq.$b&$col=eq.$id", buildJsonObject {
+          put(col, to?.toString()); put("updated_at", now)
+        })
+      // Autopay rows block a category delete on the server, so they move too.
+      if (table == "categories" && to != null) api.patch("autopay", "book_id=eq.$b&category_id=eq.$id", buildJsonObject { put("category_id", to.toString()) })
+      api.delete(table, id.toString())
+    }
+    // Unsent phone rows follow too, so they do not upload with a deleted id.
+    when (table) {
+      "categories" -> { if (to != null) dao.moveCategory(b, id, to); dao.dropSourcesOf(b, id); dao.pruneCategories(b, dao.categories(b).first().map { it.id } - id) }
+      "sources" -> { dao.moveSource(b, id, to); dao.pruneSources(b, dao.sources(b).first().map { it.id } - id) }
+      else -> { dao.moveMode(b, id, to); dao.pruneModes(b, dao.modes(b).first().map { it.id } - id) }
+    }
     if (!isDemo()) sync()
   }
 
@@ -342,12 +428,15 @@ class FinanceRepository(
   suspend fun likelyCopy(facts: DupFacts, skipId: UUID?): Pair<ExpenseEntity, Int>? {
     val b = book() ?: return null
     val day = 86_400_000L
-    val near = dao.expenses(b).first().filter { it.id != skipId && kotlin.math.abs(it.spentAt.toEpochMilliseconds() - facts.atMs) < day }
-    return Duplicates.likelyCopy(facts, near) { DupFacts(it.amount, it.spentAt.toEpochMilliseconds(), it.categoryId, it.paymentModeId, it.sourceId, it.accountId) }
+    // A move is never a copy of a spend, so moves are left out.
+    val near = dao.expenses(b).first().filter { it.id != skipId && it.type != TransactionType.TRANSFER && kotlin.math.abs(it.spentAt.toEpochMilliseconds() - facts.atMs) < day }
+    return Duplicates.likelyCopy(facts, near) { DupFacts(it.amount, it.spentAt.toEpochMilliseconds(), it.categoryId, it.paymentModeId, it.sourceId, it.accountId, it.type == TransactionType.INCOME) }
   }
 
   // Alerts once when a save pushes this month past a budget's alert line or past the full limit.
   private suspend fun budgetAlerts(bookId: UUID, before: List<ExpenseEntity>, old: ExpenseEntity?, e: ExpenseEntity) {
+    // Money in never counts against a spending limit.
+    if (e.type != TransactionType.EXPENSE) return
     val zone = java.time.ZoneId.systemDefault()
     fun ym(i: Instant) = java.time.YearMonth.from(java.time.Instant.ofEpochMilli(i.toEpochMilliseconds()).atZone(zone))
     val month = ym(e.spentAt)
@@ -363,36 +452,29 @@ class FinanceRepository(
       val line = b.monthlyLimit * b.alertThresholdPct / 100
       when {
         was <= b.monthlyLimit && now > b.monthlyLimit ->
-          money.notify("budget", "$name budget crossed", "You have spent ${rupees(now)} of ${rupees(b.monthlyLimit)} this month.", push = true)
+          money.notify("budget", "$name budget crossed", "You have spent ${rupeeLabel(now)} of ${rupeeLabel(b.monthlyLimit)} this month.", push = true)
         was < line && now >= line ->
-          money.notify("budget", "$name budget at ${b.alertThresholdPct}%", "You have spent ${rupees(now)} of ${rupees(b.monthlyLimit)} this month.", push = true)
+          money.notify("budget", "$name budget at ${b.alertThresholdPct}%", "You have spent ${rupeeLabel(now)} of ${rupeeLabel(b.monthlyLimit)} this month.", push = true)
       }
     }
   }
 
-  private fun rupees(p: Long) = "₹" + java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(p / 100)
+  private fun rupeeLabel(p: Long) = "₹" + java.text.NumberFormat.getIntegerInstance(java.util.Locale("en", "IN")).format(p / 100)
 
+  // Both bump updatedAt, because a running upload marks the row synced only if updatedAt is unchanged.
   suspend fun deleteExpense(id: UUID) {
     val e = dao.expense(id) ?: return
-    dao.upsertExpenses(listOf(e.copy(deletedAt = Clock.System.now(), syncStatus = SyncStatus.PENDING)))
+    dao.upsertExpenses(listOf(Clock.System.now().let { now -> e.copy(deletedAt = now, updatedAt = now, syncStatus = SyncStatus.PENDING) }))
     syncInBackground()
   }
 
   // Undo works even after the server delete: the same id is inserted again.
   suspend fun restoreExpense(e: ExpenseEntity) {
-    dao.upsertExpenses(listOf(e.copy(deletedAt = null, syncStatus = SyncStatus.PENDING)))
+    dao.upsertExpenses(listOf(e.copy(deletedAt = null, updatedAt = Clock.System.now(), syncStatus = SyncStatus.PENDING)))
     syncInBackground()
   }
 
-  private fun ExpenseEntity.toJson(): JsonObject = buildJsonObject {
-    put("id", id.toString()); put("book_id", bookId.toString())
-    put("amount", rupees(amount))
-    put("category_id", categoryId.toString())
-    put("source_id", sourceId?.toString()); put("payment_mode_id", paymentModeId?.toString())
-    put("notes", notes); put("tags", JsonArray(tags.map(::JsonPrimitive)))
-    put("spent_at", spentAt.toString())
-    if (money.serverHasAccounts) put("account_id", accountId?.toString())
-  }
+  private fun ExpenseEntity.toJson(): JsonObject = expenseJson(this, money.serverHasAccounts)
 
   private fun JsonObject.toExpense(bookId: UUID): ExpenseEntity {
     val spent = time(str("spent_at")) ?: Clock.System.now()
@@ -403,7 +485,7 @@ class FinanceRepository(
       accountId = uuid("account_id"), notes = str("notes") ?: "",
       tags = (this["tags"] as? JsonArray)?.map { it.jsonPrimitive.content } ?: emptyList(),
       spentAt = spent, createdAt = time(str("created_at")) ?: spent, updatedAt = time(str("updated_at")) ?: spent,
-      deletedAt = null, syncStatus = SyncStatus.SYNCED,
+      deletedAt = null, syncStatus = SyncStatus.SYNCED, toAccountId = uuid("to_account_id"),
     )
   }
 
@@ -440,11 +522,20 @@ class FinanceRepository(
       ExpenseEntity(UUID.randomUUID(), book, (rnd.nextInt(180_000) + 4_000).toLong(), TransactionType.EXPENSE, cats[ci].id, src,
         modes[rnd.nextInt(modes.size)].id, accts[rnd.nextInt(accts.size)].id, notes[ci], tagsFrom(notes[ci]), at, at, at, null, SyncStatus.SYNCED)
     })
+    val salary = CategoryEntity(UUID.nameUUIDFromBytes("Salary".toByteArray()), book, "Salary", null, 0, now, now, null, SyncStatus.SYNCED, kind = "income")
+    val refund = CategoryEntity(UUID.nameUUIDFromBytes("Refund".toByteArray()), book, "Refund", null, 1, now, now, null, SyncStatus.SYNCED, kind = "income")
+    dao.upsertCategories(listOf(salary, refund))
+    dao.upsertExpenses(listOf(salary to 8_500_000L, refund to 49_900L).mapIndexed { i, (cat, paise) ->
+      val at = Instant.fromEpochMilliseconds(now.toEpochMilliseconds() - (i + 1) * 3_600_000L)
+      ExpenseEntity(UUID.nameUUIDFromBytes("in$i".toByteArray()), book, paise, TransactionType.INCOME, cat.id, null, null, accts[0].id, "", emptyList(), at, at, at, null, SyncStatus.SYNCED)
+    })
     store.save(Session(DEMO_TOKEN, "", Long.MAX_VALUE, user.toString(), "demo@rupibook.local", "Demo", null, book.toString()))
   }
 
   companion object {
     const val DEMO_TOKEN = "demo"
+    const val MOVE_CATEGORY = "Move"
+    const val FORGOT_CATEGORY = "Cash I forgot to log"
     val DEFAULT_CATEGORIES = listOf("Food", "Transport", "Shopping", "Bills", "Health", "Entertainment", "Groceries", "Others")
     val DEFAULT_MODES = listOf("UPI", "Cash", "Card")
 
@@ -453,6 +544,19 @@ class FinanceRepository(
 
     /** Paise to the server's rupee text: 12345 becomes "123.45". The one place this unit change happens. */
     fun rupees(paise: Long): String = BigDecimal.valueOf(paise, 2).toPlainString()
+
+    /** One expense as the server row. account_id is left out until the server has the accounts table. */
+    internal fun expenseJson(e: ExpenseEntity, withAccount: Boolean): JsonObject = buildJsonObject {
+      put("id", e.id.toString()); put("book_id", e.bookId.toString())
+      put("amount", rupees(e.amount))
+      put("category_id", e.categoryId.toString())
+      put("source_id", e.sourceId?.toString()); put("payment_mode_id", e.paymentModeId?.toString())
+      put("notes", e.notes); put("tags", JsonArray(e.tags.map(::JsonPrimitive)))
+      put("spent_at", e.spentAt.toString())
+      put("type", e.type.name.lowercase())
+      put("to_account_id", e.toAccountId?.toString())
+      if (withAccount) put("account_id", e.accountId?.toString())
+    }
 
     fun tagsFrom(notes: String): List<String> =
       Regex("#([\\p{L}\\p{N}_]+)").findAll(notes).map { it.groupValues[1].lowercase() }.distinct().toList()

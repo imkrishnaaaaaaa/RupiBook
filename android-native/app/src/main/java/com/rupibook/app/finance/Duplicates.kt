@@ -13,6 +13,7 @@ data class DupFacts(
   val modeId: UUID?,
   val sourceId: UUID?,
   val accountId: UUID?,
+  val income: Boolean = false,
 )
 
 /**
@@ -33,8 +34,8 @@ object Duplicates {
   fun score(a: DupFacts, b: DupFacts): Int {
     val amount = amountMatch(a.amountPaise, b.amountPaise)
     val time = timeMatch(abs(a.atMs - b.atMs) / 60_000)
-    // Different amounts or different days are never the same spend.
-    if (amount == 0.0 || time == 0.0) return 0
+    // Different amounts or different days are never the same spend. Money in never copies money out.
+    if (amount == 0.0 || time == 0.0 || a.income != b.income) return 0
     val total = W_AMOUNT * amount + W_TIME * time +
       W_CATEGORY * fieldMatch(a.categoryId, b.categoryId) + W_MODE * fieldMatch(a.modeId, b.modeId) +
       W_SOURCE * fieldMatch(a.sourceId, b.sourceId) + W_ACCOUNT * fieldMatch(a.accountId, b.accountId)

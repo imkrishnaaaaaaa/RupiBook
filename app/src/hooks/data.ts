@@ -46,7 +46,8 @@ export function useCatalog(bookId: string | null) {
       let catalog: Catalog
       try {
         const [cats, srcs, modes] = await Promise.all([
-          supabase.from('categories').select('*').eq('book_id', bookId!).order('sort'),
+          // Income sources (kind 'income') come from the phone app and must never be offered as spending.
+          supabase.from('categories').select('*').eq('book_id', bookId!).eq('kind', 'expense').order('sort'),
           supabase.from('sources').select('*').eq('book_id', bookId!).order('sort'),
           supabase.from('payment_modes').select('*').eq('book_id', bookId!).order('sort'),
         ])

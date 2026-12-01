@@ -30,11 +30,22 @@ class MainActivity : ComponentActivity() {
   private var error by mutableStateOf<String?>(null)
   private var theme by mutableStateOf(ThemeMode.SYSTEM)
 
+  // Asks for the phone's fastest refresh rate (90 or 120 Hz) at the same resolution, so scrolling and
+  // animations run as smooth as the screen allows. It costs some battery while the app is open.
+  private fun useFastestScreenMode() {
+    if (android.os.Build.VERSION.SDK_INT < 30) return
+    val d = display ?: return
+    val best = d.supportedModes.filter { it.physicalWidth == d.mode.physicalWidth && it.physicalHeight == d.mode.physicalHeight }
+      .maxByOrNull { it.refreshRate } ?: return
+    window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
     val prefs = getSharedPreferences("ui", MODE_PRIVATE)
     theme = ThemeMode.valueOf(prefs.getString("theme", ThemeMode.SYSTEM.name)!!)
     applyBars()
+    useFastestScreenMode()
     // Only on a fresh start. After a rotation the same intent would send a used sign-in code again.
     if (savedInstanceState == null) handle(intent)
     if (container.sessionStore.session.value != null) container.finance.syncInBackground()

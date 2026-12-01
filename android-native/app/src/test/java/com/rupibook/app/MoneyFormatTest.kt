@@ -14,6 +14,16 @@ class MoneyFormatTest {
     assertEquals("100000.00", FinanceRepository.rupees(10_000_000))
   }
 
+  // Goes through the real upload builder, since a helper test once passed while every upload sent "₹123".
+  @Test fun uploadSendsRupeeNumberNotDisplayText() {
+    val t = kotlinx.datetime.Instant.fromEpochMilliseconds(0)
+    val e = com.rupibook.app.data.local.entity.ExpenseEntity(
+      java.util.UUID.randomUUID(), java.util.UUID.randomUUID(), 12_345, com.rupibook.app.domain.model.TransactionType.EXPENSE,
+      java.util.UUID.randomUUID(), null, null, null, "", emptyList(), t, t, t, null, com.rupibook.app.domain.model.SyncStatus.PENDING,
+    )
+    assertEquals("123.45", FinanceRepository.expenseJson(e, withAccount = true)["amount"]!!.let { (it as kotlinx.serialization.json.JsonPrimitive).content })
+  }
+
   @Test fun serverRupeesToPaise() {
     assertEquals(12_340L, FinanceRepository.paise("123.4"))
     assertEquals(12_345L, FinanceRepository.paise("123.45"))

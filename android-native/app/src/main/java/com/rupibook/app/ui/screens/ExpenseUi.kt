@@ -7,10 +7,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -51,22 +54,50 @@ import com.rupibook.app.ui.theme.rupi
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
+/** Swipe left to delete, with Undo in the toast. Tap still opens the edit sheet. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpenseRow(e: ExpenseEntity, data: BookData, onClick: () -> Unit, showDate: Boolean = true, modifier: Modifier = Modifier) {
   val c = rupi
-  val cat = data.category(e.categoryId)?.name ?: "Other"
-  val sub = listOfNotNull(data.source(e.sourceId)?.name, data.mode(e.paymentModeId)?.name, e.notes.takeIf { it.isNotBlank() }).joinToString(", ")
+  val toast = com.rupibook.app.ui.components.LocalToast.current ?: return ExpenseRowBody(e, data, onClick, showDate, modifier)
+  val state = androidx.compose.material3.rememberSwipeToDismissBoxState()
+  LaunchedEffect(state.currentValue) {
+    if (state.currentValue == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) {
+      val f = RupiBookApplication.instance.container.finance
+      runCatching { f.deleteExpense(e.id) }
+        .onSuccess { toast.show("Deleted ${money(e.amount)}", "Undo" to { f.restoreExpense(e) }) }
+        .onFailure { state.reset(); toast.show(it.message ?: "Could not delete") }
+    }
+  }
+  androidx.compose.material3.SwipeToDismissBox(
+    state, modifier = modifier, enableDismissFromStartToEnd = false,
+    backgroundContent = {
+      Box(Modifier.fillMaxSize().background(c.dangerTint).padding(horizontal = Space.xl), contentAlignment = Alignment.CenterEnd) {
+        Text("Delete", style = RupiType.bodyStrong, color = c.danger)
+      }
+    },
+  ) { ExpenseRowBody(e, data, onClick, showDate, Modifier.background(c.bg)) }
+}
+
+@Composable
+private fun ExpenseRowBody(e: ExpenseEntity, data: BookData, onClick: () -> Unit, showDate: Boolean, modifier: Modifier) {
+  val c = rupi
+  val isMove = e.type == com.rupibook.app.domain.model.TransactionType.TRANSFER
+  // A move shows where the money went, like "HDFC Savings to Cash in hand".
+  val cat = if (isMove) "${data.account(e.accountId)?.name ?: "Account"} to ${data.account(e.toAccountId)?.name ?: "account"}" else data.category(e.categoryId)?.name ?: "Other"
+  val sub = if (isMove) e.notes else listOfNotNull(data.source(e.sourceId)?.name, data.mode(e.paymentModeId)?.name, e.notes.takeIf { it.isNotBlank() }).joinToString(", ")
   Row(
     modifier.fillMaxWidth().pressable(onClick).padding(horizontal = Space.lg, vertical = Space.md),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    com.rupibook.app.ui.components.CategoryBadge(cat)
+    com.rupibook.app.ui.components.CategoryBadge(if (isMove) "Move" else cat)
     Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
       Text(cat, style = RupiType.bodyStrong, color = c.text1, maxLines = 1)
       if (sub.isNotEmpty()) Text(sub, style = RupiType.caption, color = c.text2, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     Column(horizontalAlignment = Alignment.End) {
-      Text(money(e.amount), style = RupiType.money, color = c.text1)
+      val isIncome = e.type == com.rupibook.app.domain.model.TransactionType.INCOME
+      Text((if (isIncome) "+" else "") + money(e.amount), style = RupiType.money, color = if (isIncome) c.brand else c.text1)
       if (showDate) Text(dayLabel(e.spentAt.localDate()), style = RupiType.caption, color = c.text3)
     }
   }
@@ -79,7 +110,6 @@ fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, onClose: (
   val c = rupi
   val f = RupiBookApplication.instance.container.finance
   val scope = rememberCoroutineScope()
-  val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   // rememberSaveable keeps the edit through a rotation or when Android stops the app in the background.
   var amount by rememberSaveable { mutableStateOf(BigDecimal.valueOf(e.amount, 2).stripTrailingZeros().toPlainString()) }
   var cat by rememberSaveable { mutableStateOf(e.categoryId) }
@@ -88,13 +118,37 @@ fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, onClose: (
   var acct by rememberSaveable { mutableStateOf(e.accountId) }
   var whenMs by rememberSaveable { mutableStateOf<Long?>(e.spentAt.toEpochMilliseconds()) }
   var notes by rememberSaveable { mutableStateOf(e.notes) }
+  // Starts with every tag the expense has, minus the ones its note makes, so an edit never drops a tag silently.
+  var tags by rememberSaveable { mutableStateOf(com.rupibook.app.finance.Catalog.keptTags(e.tags, e.notes)) }
+  val tagChoices = remember(data.expenses) { com.rupibook.app.finance.Catalog.tagChoices(data.expenses) }
+  // An edit never turns income into spending or back.
+  val isIncome = e.type == com.rupibook.app.domain.model.TransactionType.INCOME
+  val isMove = e.type == com.rupibook.app.domain.model.TransactionType.TRANSFER
+  var toAcct by rememberSaveable { mutableStateOf(e.toAccountId) }
+  val cats = if (isIncome) data.incomeCategories else data.categories
   val paise = toPaise(amount)
+  val start = remember { listOf(amount, cat, src, acct, toAcct, whenMs, notes, tags) }
+  val dirty by androidx.compose.runtime.rememberUpdatedState(listOf(amount, cat, src, acct, toAcct, whenMs, notes, tags) != start)
+  var askDiscard by remember { mutableStateOf(false) }
+  // Swipe down, a tap outside and Back all ask first when there are edits. Only "Discard" throws them away.
+  val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = { v ->
+    if (v == androidx.compose.material3.SheetValue.Hidden && dirty) { askDiscard = true; false } else true
+  })
+  if (askDiscard) androidx.compose.material3.AlertDialog(
+    onDismissRequest = { askDiscard = false; scope.launch { sheet.show() } },
+    containerColor = c.surface,
+    title = { Text("Discard changes?", style = RupiType.title, color = c.text1) },
+    text = { Text("Your edits will be lost.", style = RupiType.body, color = c.text2) },
+    confirmButton = { androidx.compose.material3.TextButton({ askDiscard = false; onClose() }) { Text("Discard", color = c.danger) } },
+    // Back can hide the sheet before asking, so Keep editing brings it back up.
+    dismissButton = { androidx.compose.material3.TextButton({ askDiscard = false; scope.launch { sheet.show() } }) { Text("Keep editing", color = c.brand) } },
+  )
   ModalBottomSheet(
-    onDismissRequest = onClose, sheetState = sheet, containerColor = c.surface,
+    onDismissRequest = { if (dirty) askDiscard = true else onClose() }, sheetState = sheet, containerColor = c.surface,
     shape = RoundedCornerShape(topStart = Radius.sheet, topEnd = Radius.sheet),
   ) {
-    Column(Modifier.navigationBarsPadding().imePadding().padding(bottom = Space.lg)) {
-      Text("Edit expense", style = RupiType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
+    Column(Modifier.navigationBarsPadding().imePadding().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(bottom = Space.lg)) {
+      Text(when { isMove -> "Edit move"; isIncome -> "Edit income"; else -> "Edit expense" }, style = RupiType.title, color = c.text1, modifier = Modifier.padding(horizontal = Space.lg))
       val fieldColors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.brand, unfocusedBorderColor = c.line, cursorColor = c.brand)
       OutlinedTextField(
         amount, { amount = cleanAmount(it, amount) }, label = { Text("Amount") },
@@ -103,18 +157,25 @@ fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, onClose: (
         modifier = Modifier.fillMaxWidth().padding(Space.lg),
       )
       WhenPicker(whenMs, { whenMs = it ?: System.currentTimeMillis() })
-      FieldLabel("Category", required = true)
-      ChipRail(data.categories, { it.id == cat }, { it.name }, { cat = it.id; src = null })
+      if (isMove) {
+        FieldLabel("From", required = true)
+        ChipRail(data.accounts, { it.id == acct }, { it.name }, { acct = it.id })
+        FieldLabel("To", required = true)
+        ChipRail(data.accounts, { it.id == toAcct }, { it.name }, { toAcct = it.id })
+      } else {
+      FieldLabel(if (isIncome) "Source" else "Category", required = true)
+      ChipRail(cats, { it.id == cat }, { it.name }, { cat = it.id; src = null })
       val sources = data.sources.filter { it.categoryId == null || it.categoryId == cat }
-      if (sources.isNotEmpty()) {
-        FieldLabel("Where")
+      if (!isIncome && sources.isNotEmpty()) {
+        FieldLabel("Subcategory")
         ChipRail(sources, { it.id == src }, { it.name }, { src = if (src == it.id) null else it.id })
       }
-      FieldLabel("Paid via")
-      ChipRail(data.modes, { it.id == mode }, { it.name }, { mode = if (mode == it.id) null else it.id })
       if (data.accounts.isNotEmpty()) {
-        FieldLabel("Paid from")
+        FieldLabel(if (isIncome) "Received into" else "Paid from")
         ChipRail(data.accounts, { it.id == acct }, { it.name }, { acct = if (acct == it.id) null else it.id })
+      }
+      FieldLabel("Tags")
+      ChipRail(tagChoices, { it in tags }, { it }, { t -> tags = if (t in tags) tags - t else tags + t })
       }
       OutlinedTextField(
         notes, { notes = it }, label = { Text("Note") }, colors = fieldColors, textStyle = RupiType.body,
@@ -131,9 +192,12 @@ fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, onClose: (
             }
           }).clip(RoundedCornerShape(Radius.control)).background(c.dangerTint).padding(horizontal = Space.xl, vertical = 18.dp),
         )
-        PrimaryButton("Save changes", enabled = paise > 0, modifier = Modifier.weight(1f), onClick = {
+        val moveIssue = if (isMove) com.rupibook.app.finance.Balances.moveProblem(acct, toAcct) else null
+        PrimaryButton(moveIssue ?: "Save changes", enabled = paise > 0 && moveIssue == null, modifier = Modifier.weight(1f), onClick = {
           scope.safeLaunch(toast) {
-            f.saveExpense(e.id, paise, cat, src, mode, notes, whenMs?.let { kotlinx.datetime.Instant.fromEpochMilliseconds(it) } ?: e.spentAt, acct)
+            val at = whenMs?.let { kotlinx.datetime.Instant.fromEpochMilliseconds(it) } ?: e.spentAt
+            if (isMove) f.saveMove(e.id, acct!!, toAcct!!, paise, notes, at)
+            else f.saveExpense(e.id, paise, cat, src, mode, notes, whenMs?.let { kotlinx.datetime.Instant.fromEpochMilliseconds(it) } ?: e.spentAt, acct, extraTags = tags, type = e.type)
             toast.show("Saved changes")
             onClose()
           }

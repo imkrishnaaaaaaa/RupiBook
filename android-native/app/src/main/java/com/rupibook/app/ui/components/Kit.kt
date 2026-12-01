@@ -228,6 +228,9 @@ fun Skeleton(height: Dp, modifier: Modifier = Modifier) {
 
 // Actions run on the app scope, not the screen's. A sheet that shows "Undo" closes at once,
 // and its own scope dies with it, which would make Undo do nothing.
+/** The app's one toast, so any row can offer Undo without passing it down every screen. */
+val LocalToast = androidx.compose.runtime.staticCompositionLocalOf<ToastState?> { null }
+
 class ToastState(private val scope: kotlinx.coroutines.CoroutineScope = com.rupibook.app.RupiBookApplication.scope) {
   var message by mutableStateOf<String?>(null); private set
   var action: Pair<String, () -> Unit>? = null; private set

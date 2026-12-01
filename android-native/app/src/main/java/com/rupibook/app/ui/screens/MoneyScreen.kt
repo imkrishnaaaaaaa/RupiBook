@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,6 +50,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.pointer.pointerInput
@@ -110,7 +112,10 @@ fun cycleStart(billDay: Int, today: LocalDate): LocalDate {
 }
 
 @Composable
-fun MoneyScreen(data: BookData, contentPadding: PaddingValues, onEditAccount: (AccountEntity?) -> Unit, onEditScore: (CreditScoreEntity?) -> Unit) {
+fun MoneyScreen(
+  data: BookData, contentPadding: PaddingValues, onEditAccount: (AccountEntity?) -> Unit, onEditScore: (CreditScoreEntity?) -> Unit,
+  toast: com.rupibook.app.ui.components.ToastState, onOpen: (com.rupibook.app.data.local.entity.ExpenseEntity) -> Unit,
+) {
   val c = rupi
   val money = RupiBookApplication.instance.container.money
   val scoresFlow = remember { money.scores() }
@@ -121,6 +126,18 @@ fun MoneyScreen(data: BookData, contentPadding: PaddingValues, onEditAccount: (A
   val scope = rememberCoroutineScope()
   val today = LocalDate.now(zone)
   val month = YearMonth.from(today)
+  // Which account's balance is being counted or set. A new Cash in hand uses a fresh account with no id saved yet.
+  var balanceFor by remember { mutableStateOf<AccountEntity?>(null) }
+  var addingCash by remember { mutableStateOf(false) }
+  var allMoves by remember { mutableStateOf(false) }
+  // Keyed by book, so a book switch shows that book's holdings. Pair(null, Unit) means a new holding.
+  val bookId = RupiBookApplication.instance.container.finance.session.collectAsStateWithLifecycle().value?.bookId
+  val holdingsFlow = remember(bookId) { money.holdings() }
+  val holdings by holdingsFlow.collectAsStateWithLifecycle(emptyList())
+  var holdingFor by remember { mutableStateOf<Pair<com.rupibook.app.data.local.entity.HoldingEntity?, Unit>?>(null) }
+  holdingFor?.let { (h, _) -> HoldingSheet(h, toast) { holdingFor = null } }
+  balanceFor?.let { a -> BalanceDialog(a, data, toast) { balanceFor = null } }
+  if (addingCash) NewCashDialog(toast) { addingCash = false }
 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
     if (!data.loaded || scoresLoaded == null) {
@@ -139,6 +156,8 @@ fun MoneyScreen(data: BookData, contentPadding: PaddingValues, onEditAccount: (A
       if (data.accounts.isNotEmpty()) RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(vertical = Space.sm)) {
         data.accounts.forEach { a ->
           val spent = data.spending.filter { it.accountId == a.id && YearMonth.from(it.spentAt.localDate()) == month }.sumOf { it.amount }
+          val balance = com.rupibook.app.finance.Balances.of(a, data.expenses)
+          val isCard = a.type == AccountType.CREDIT_CARD
           Row(Modifier.fillMaxWidth().pressable({ onEditAccount(a) }).padding(horizontal = Space.lg, vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
             // Cash has no bank, so it keeps its icon. Every other account gets its bank's colour badge.
             if (a.type == AccountType.CASH) Box(Modifier.size(40.dp).clip(CircleShape).background(c.brandTint), contentAlignment = Alignment.Center) {
@@ -147,13 +166,35 @@ fun MoneyScreen(data: BookData, contentPadding: PaddingValues, onEditAccount: (A
             Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
               Text(a.name, style = RupiType.bodyStrong, color = c.text1)
               Text(listOfNotNull(a.type.label(), a.bankName, mask(a.number)).joinToString(", "), style = RupiType.caption, color = c.text2)
+              Text("${money(spent)} spent this month", style = RupiType.caption, color = c.text3)
             }
-            Column(horizontalAlignment = Alignment.End) {
-              Text(money(spent), style = RupiType.money, color = c.text1)
-              Text("this month", style = RupiType.caption, color = c.text3)
+            // Its own tap target, so the row still opens the account details.
+            // Capped, so with large text the account name keeps its room instead of wrapping letter by letter.
+            Column(Modifier.widthIn(max = 140.dp).pressable({ balanceFor = a }).padding(Space.xs), horizontalAlignment = Alignment.End) {
+              // Never set: the starting amount is unknown, so any number shown would be a guess.
+              if (a.balanceAt == null && a.openingBalance == 0L) {
+                Text(if (isCard) "Set amount owed" else "Set balance", style = RupiType.bodyStrong, color = c.brand)
+              } else {
+                Text((if (balance < 0) "-" else "") + money(kotlin.math.abs(balance)), style = RupiType.money,
+                  color = if (!isCard && balance < 0) c.danger else c.text1)
+                Text(if (isCard) "owed, update" else "balance, update", style = RupiType.caption, color = c.brand)
+              }
             }
           }
         }
+      }
+    }
+
+    if (data.accounts.none { it.type == AccountType.CASH }) item {
+      com.rupibook.app.ui.components.SecondaryButton("Add cash in hand", { addingCash = true }, Modifier.padding(start = Space.lg, end = Space.lg, top = Space.md))
+    }
+    if (data.moves.isNotEmpty()) {
+      item { SectionTitle("Recent moves", Modifier.padding(top = Space.lg)) }
+      // Every move stays reachable here, since Home and Search list spending only.
+      items(if (allMoves) data.moves else data.moves.take(5), key = { "mv-" + it.id }) { ExpenseRow(it, data, { onOpen(it) }) }
+      if (data.moves.size > 5 && !allMoves) item {
+        Text("Show all ${data.moves.size} moves", style = RupiType.bodyStrong, color = c.brand,
+          modifier = Modifier.pressable({ allMoves = true }).padding(horizontal = Space.lg, vertical = Space.md))
       }
     }
 
@@ -225,13 +266,7 @@ fun MoneyScreen(data: BookData, contentPadding: PaddingValues, onEditAccount: (A
       }
     }
 
-    item { SectionTitle("Investments", Modifier.padding(top = Space.lg)) }
-    item {
-      RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) {
-        Text("SIPs, FDs, RDs and bonds", style = RupiType.bodyStrong, color = c.text1)
-        Text("Coming next: each with its payout schedule, maturity and returns.", style = RupiType.caption, color = c.text2)
-      }
-    }
+    item { HoldingsCard(holdings) { holdingFor = it to Unit } }
   }
 }
 
@@ -455,4 +490,81 @@ fun ScoreSheet(existing: CreditScoreEntity?, toast: ToastState, onClose: () -> U
         }).padding(vertical = Space.md))
     }
   }
+}
+
+/** Count my cash for Cash in hand, Set balance for others. The typed amount becomes the truth from now on. */
+@Composable
+private fun BalanceDialog(a: AccountEntity, data: BookData, toast: com.rupibook.app.ui.components.ToastState, onClose: () -> Unit) {
+  val c = rupi
+  val f = RupiBookApplication.instance.container.finance
+  val m = RupiBookApplication.instance.container.money
+  val scope = rememberCoroutineScope()
+  val isCash = a.type == AccountType.CASH
+  val isCard = a.type == AccountType.CREDIT_CARD
+  val shown = com.rupibook.app.finance.Balances.of(a, data.expenses)
+  var text by remember { mutableStateOf("") }
+  var busy by remember { mutableStateOf(false) }
+  val paise = toPaise(text)
+  androidx.compose.material3.AlertDialog(
+    onDismissRequest = onClose, containerColor = c.surface,
+    title = { Text(when { isCash -> "Count my cash"; isCard -> "Set amount owed"; else -> "Set balance" }, style = RupiType.title, color = c.text1) },
+    text = {
+      Column {
+        Text("${a.name} shows ${money(shown)} now.", style = RupiType.body, color = c.text2)
+        Text(if (isCash) "Type what is really in your wallet. Missing money is logged as cash you forgot to log." else "Type the real amount. Older entries stop changing it.",
+          style = RupiType.caption, color = c.text3, modifier = Modifier.padding(top = Space.xs, bottom = Space.md))
+        InputBox(text, { text = cleanAmount(it, text) }, "Amount", number = true)
+      }
+    },
+    confirmButton = {
+      androidx.compose.material3.TextButton({
+        if (busy || text.isEmpty()) return@TextButton
+        busy = true
+        scope.safeLaunch(toast, finally = { busy = false }) {
+          if (isCash) {
+            val gap = com.rupibook.app.finance.Balances.countGap(shown, paise)
+            f.countCash(a, paise)
+            toast.show(if (gap > 0) "Logged ${money(gap)} you forgot" else "Cash set to ${money(paise)}")
+          } else { m.setBalance(a, paise); toast.show("${a.name} set to ${money(paise)}") }
+          onClose()
+        }
+      }, enabled = text.isNotEmpty() && !busy) { Text("Save", color = if (text.isNotEmpty()) c.brand else c.text3) }
+    },
+    dismissButton = { androidx.compose.material3.TextButton(onClose) { Text("Cancel", color = c.text2) } },
+  )
+}
+
+/** Asks how much cash there is now, then adds the Cash in hand account. */
+@Composable
+private fun NewCashDialog(toast: com.rupibook.app.ui.components.ToastState, onClose: () -> Unit) {
+  val c = rupi
+  val m = RupiBookApplication.instance.container.money
+  val scope = rememberCoroutineScope()
+  var text by remember { mutableStateOf("") }
+  var busy by remember { mutableStateOf(false) }
+  // The id is made once, when the dialog opens, so a double tap can never add two accounts.
+  val id = remember { java.util.UUID.randomUUID() }
+  androidx.compose.material3.AlertDialog(
+    onDismissRequest = onClose, containerColor = c.surface,
+    title = { Text("Add cash in hand", style = RupiType.title, color = c.text1) },
+    text = {
+      Column {
+        Text("How much cash do you have now?", style = RupiType.body, color = c.text2, modifier = Modifier.padding(bottom = Space.md))
+        InputBox(text, { text = cleanAmount(it, text) }, "Amount, like 500", number = true)
+      }
+    },
+    confirmButton = {
+      androidx.compose.material3.TextButton({
+        if (busy) return@TextButton
+        busy = true
+        scope.safeLaunch(toast, finally = { busy = false }) {
+          val now = kotlinx.datetime.Clock.System.now()
+          m.saveAccount(AccountEntity(id, id, "Cash in hand", AccountType.CASH, "INR", toPaise(text), false, now, now, null))
+          toast.show("Cash in hand added")
+          onClose()
+        }
+      }, enabled = !busy) { Text("Add", color = c.brand) }
+    },
+    dismissButton = { androidx.compose.material3.TextButton(onClose) { Text("Cancel", color = c.text2) } },
+  )
 }

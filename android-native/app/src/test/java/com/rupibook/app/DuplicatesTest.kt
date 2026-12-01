@@ -49,4 +49,11 @@ class DuplicatesTest {
     assertNull(Duplicates.likelyCopy(new, listOf(far)) { it })
     assertNotNull(Duplicates.likelyCopy(new, listOf(near)) { it })
   }
+
+  // A ₹500 spend and a ₹500 refund five minutes apart are two different movements of money.
+  @Test fun incomeNeverMatchesSpending() {
+    val spend = DupFacts(50_000, at(13, 0), food, upi, null, hdfc)
+    val refund = DupFacts(50_000, at(13, 5), UUID.randomUUID(), null, null, hdfc, income = true)
+    assertEquals(0, Duplicates.score(spend, refund))
+  }
 }

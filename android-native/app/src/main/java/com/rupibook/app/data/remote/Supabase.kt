@@ -10,6 +10,7 @@ import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.patch
 import io.ktor.client.request.post
 import io.ktor.client.request.put
 import io.ktor.client.request.setBody
@@ -37,10 +38,11 @@ open class SupabaseException(message: String, val status: Int = 0) : Exception(m
 class SessionExpiredException : SupabaseException("Your sign-in expired. Sign in again. Nothing on this phone was deleted.", 401)
 
 // Talks to Supabase Auth and the REST API with the signed-in user's token, so row level security applies.
-class Supabase(private val store: SessionStore) {
+// Tests pass a fake engine, so sync runs against an in-memory server.
+class Supabase(private val store: SessionStore, engine: io.ktor.client.engine.HttpClientEngine = OkHttp.create()) {
   private val base = BuildConfig.SUPABASE_URL
   private val anon = BuildConfig.SUPABASE_ANON_KEY
-  private val http = HttpClient(OkHttp)
+  private val http = HttpClient(engine)
   val json = Json { ignoreUnknownKeys = true }
 
   // The old Capacitor app used this address, so it is already in the Supabase redirect allow list.
@@ -96,8 +98,8 @@ class Supabase(private val store: SessionStore) {
   }
 
   /** Ends the session on the server too. Best effort: sign out still works offline. */
-  suspend fun logout() {
-    runCatching { http.post("$base/auth/v1/logout") { auth() } }
+  suspend fun logout(accessToken: String) {
+    runCatching { http.post("$base/auth/v1/logout") { header("apikey", anon); header("Authorization", "Bearer $accessToken") } }
     store.pkceVerifier = null
   }
 
@@ -186,6 +188,14 @@ class Supabase(private val store: SessionStore) {
 
   suspend fun delete(table: String, id: String) {
     http.delete("$base/rest/v1/$table?id=eq.$id") { auth() }.ok()
+  }
+
+  // Changes only the given columns on every row the filter matches.
+  suspend fun patch(table: String, filter: String, body: JsonObject) {
+    http.patch("$base/rest/v1/$table?$filter") {
+      auth(); contentType(ContentType.Application.Json)
+      setBody(body.toString())
+    }.ok()
   }
 
   private suspend fun HttpResponse.ok(): String {

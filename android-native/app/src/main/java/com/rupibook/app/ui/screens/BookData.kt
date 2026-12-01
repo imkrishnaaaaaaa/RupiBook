@@ -27,8 +27,12 @@ data class BookData(
   val accounts: List<com.rupibook.app.data.local.entity.AccountEntity> = emptyList(),
   // False until the first read from the phone database, so screens do not claim "no expenses" while loading.
   val loaded: Boolean = true,
+  // Sources of money in, like Salary. Kept apart so spending pickers and budgets never offer them.
+  val incomeCategories: List<CategoryEntity> = emptyList(),
+  // The hidden "Move" category that move rows need on the server. Never shown in a picker.
+  val moveCategories: List<CategoryEntity> = emptyList(),
 ) {
-  private val catById = categories.associateBy { it.id }
+  private val catById = (categories + incomeCategories + moveCategories).associateBy { it.id }
   private val srcById = sources.associateBy { it.id }
   private val modeById = modes.associateBy { it.id }
   fun category(id: UUID?) = id?.let(catById::get)
@@ -37,6 +41,8 @@ data class BookData(
   private val acctById = accounts.associateBy { it.id }
   fun account(id: UUID?) = id?.let(acctById::get)
   val spending = expenses.filter { it.type == TransactionType.EXPENSE }
+  val income = expenses.filter { it.type == TransactionType.INCOME }
+  val moves = expenses.filter { it.type == TransactionType.TRANSFER }
   val overallBudget = budgets.firstOrNull { it.categoryId == null }?.monthlyLimit
 }
 
@@ -55,7 +61,9 @@ fun rememberBookData(bookId: String?): BookData {
   val mo by m.collectAsStateWithLifecycle(emptyList())
   val bu by b.collectAsStateWithLifecycle(emptyList())
   val ac by a.collectAsStateWithLifecycle(null)
-  return BookData(ex ?: emptyList(), ca, so, mo, bu, ac ?: emptyList(), loaded = ex != null && ac != null)
+  val byKind = ca.groupBy { it.kind }
+  return BookData(ex ?: emptyList(), byKind["expense"].orEmpty(), so, mo, bu, ac ?: emptyList(), loaded = ex != null && ac != null,
+    incomeCategories = byKind["income"].orEmpty(), moveCategories = byKind["transfer"].orEmpty())
 }
 
 val zone: ZoneId = ZoneId.systemDefault()

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -31,7 +32,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.AddCircle
-import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -81,7 +82,9 @@ import com.rupibook.app.ui.theme.rupi
 import kotlinx.coroutines.launch
 
 private data class Tab(val label: String, val icon: ImageVector)
-private val TABS = listOf(Tab("Stats", Icons.Rounded.BarChart), Tab("Add", Icons.Rounded.AddCircle), Tab("My Money", Icons.Rounded.AccountBalanceWallet))
+// Add sits in the middle so the most used action stays under the thumb. Khata and Ask AI join only once they exist.
+private val TABS = listOf(Tab("Home", Icons.Rounded.Home), Tab("Add", Icons.Rounded.AddCircle), Tab("Money", Icons.Rounded.AccountBalanceWallet))
+private const val ADD_TAB = 1
 private enum class Overlay { SETTINGS, INBOX, SEARCH }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,6 +110,7 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
   val open: (ExpenseEntity) -> Unit = { editing = it }
 
 
+  androidx.compose.runtime.CompositionLocalProvider(com.rupibook.app.ui.components.LocalToast provides toast) {
   Box(Modifier.fillMaxSize().background(c.bg)) {
     Column(Modifier.fillMaxSize()) {
       Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
@@ -129,7 +133,7 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
         val pad = PaddingValues(bottom = Space.lg)
         when (page) {
           1 -> AddScreen(data, toast, pad) { account = null to Unit }
-          2 -> MoneyScreen(data, pad, { account = it to Unit }, { score = it to Unit })
+          2 -> MoneyScreen(data, pad, { account = it to Unit }, { score = it to Unit }, toast, open)
           else -> PullToRefreshBox(
             isRefreshing = sync is SyncState.Running,
             onRefresh = { scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } },
@@ -161,6 +165,7 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
   editing?.let { e -> ExpenseSheet(e, data, toast) { editing = null } }
   account?.let { (a, _) -> AccountSheet(a, toast) { account = null } }
   score?.let { (s, _) -> ScoreSheet(s, toast) { score = null } }
+  }
 }
 
 /** Icon with a small name under it, like the web app. The pill follows the pager while swiping. */
@@ -168,18 +173,26 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
 private fun BottomNav(position: Float, onTab: (Int) -> Unit) {
   val c = rupi
   Box(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding().padding(horizontal = Space.md, vertical = Space.sm)) {
-    BoxWithConstraints(Modifier.fillMaxWidth().height(64.dp).clip(CircleShape).background(c.surface)) {
+    // Grows with large text, so the tab names never touch the edge.
+    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(CircleShape).background(c.surface)) {
       val w = maxWidth / TABS.size
-      Box(Modifier.offset(x = w * position).width(w).fillMaxHeight().padding(5.dp).clip(CircleShape).background(c.brandTint))
-      Row(Modifier.fillMaxSize()) {
+      Box(Modifier.matchParentSize()) {
+        Box(Modifier.offset(x = w * position).width(w).fillMaxHeight().padding(5.dp).clip(CircleShape).background(c.brandTint))
+      }
+      Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         TABS.forEachIndexed { i, t ->
           val active = kotlin.math.abs(position - i) < 0.5f
           Column(
-            Modifier.weight(1f).fillMaxHeight().pressable({ onTab(i) }, haptic = true, role = androidx.compose.ui.semantics.Role.Tab)
+            Modifier.weight(1f).pressable({ onTab(i) }, haptic = true, role = androidx.compose.ui.semantics.Role.Tab)
               .semantics { selected = active },
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
           ) {
-            Icon(t.icon, contentDescription = null, tint = if (active) c.brand else c.text2, modifier = Modifier.size(22.dp))
+            // Add is always in the brand colour and a bit bigger, so it reads as the main action on every tab.
+            val isAdd = i == ADD_TAB
+            // Same box for every icon, so the three names stay on one line.
+            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
+              Icon(t.icon, contentDescription = null, tint = if (active || isAdd) c.brand else c.text2, modifier = Modifier.size(if (isAdd) 28.dp else 22.dp))
+            }
             Text(t.label, style = RupiType.micro, color = if (active) c.brand else c.text2, modifier = Modifier.padding(top = 2.dp))
           }
         }
