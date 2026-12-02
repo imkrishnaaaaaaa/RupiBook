@@ -1,5 +1,6 @@
 package com.rupibook.app.ui.screens
 
+import com.rupibook.app.ui.components.Feel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -97,8 +98,7 @@ fun CardBenefitLines(card: AccountEntity, b: Benefits, yearSpend: Long, today: L
       } }).padding(vertical = Space.xs),
     )
   }
-  Text(if (lines.isEmpty() && b.loungePerQuarter == 0) "Add rewards, fee and lounge details" else "Edit benefits",
-    style = RupiType.bodyStrong, color = c.brand, modifier = Modifier.pressable(onEdit).padding(vertical = Space.sm))
+  com.rupibook.app.ui.components.LinkText(if (lines.isEmpty() && b.loungePerQuarter == 0) "Add rewards, fee and lounge details" else "Edit benefits", onEdit)
 }
 
 /** Edit one card's benefits. The owner types them from the bank's page. Saved as one settings row, so it syncs. */
@@ -166,8 +166,7 @@ fun CardBenefitsSheet(card: AccountEntity, start: Benefits, toast: ToastState, o
               InputBox(rate, { v -> rewards = rewards.toMutableList().also { it[i] = what to cleanAmount(v, rate) } }, "% back", Modifier.weight(1f), number = true)
             }
           }
-          Text("Add another shop", style = RupiType.bodyStrong, color = c.brand,
-            modifier = Modifier.pressable({ rewards = rewards + ("" to "") }).padding(vertical = Space.xs))
+          com.rupibook.app.ui.components.LinkText("Add another shop", { rewards = rewards + ("" to "") }, adds = true)
           FieldLabel("% back on everything else", edge = 0.dp)
           InputBox(base, { base = cleanAmount(it, base) }, "Like 1", number = true)
           FieldLabel("Points now and ₹ per point", edge = 0.dp)
@@ -196,8 +195,7 @@ fun CardBenefitsSheet(card: AccountEntity, start: Benefits, toast: ToastState, o
               InputBox(reward, { v -> milestones = milestones.toMutableList().also { it[i] = spend to v.take(40) } }, "You get, like a voucher", Modifier.weight(2f))
             }
           }
-          Text("Add another milestone", style = RupiType.bodyStrong, color = c.brand,
-            modifier = Modifier.pressable({ milestones = milestones + ("" to "") }).padding(vertical = Space.xs))
+          com.rupibook.app.ui.components.LinkText("Add another milestone", { milestones = milestones + ("" to "") }, adds = true)
         }
         Spacer(Modifier.height(Space.md))
         PrimaryButton("Save", enabled = !busy, loading = busy, modifier = Modifier.padding(horizontal = Space.lg).fillMaxWidth(), onClick = {
@@ -206,7 +204,7 @@ fun CardBenefitsSheet(card: AccountEntity, start: Benefits, toast: ToastState, o
           scope.safeLaunch(toast, finally = { busy = false }) {
             store.setSetting(Cards.key(card.id), Cards.write(built()))
             RupiBookApplication.instance.container.finance.syncInBackground()
-            toast.show("Saved ${card.name} benefits")
+            toast.show("Saved ${card.name} benefits", feel = Feel.SUCCESS)
             onClose()
           }
         })

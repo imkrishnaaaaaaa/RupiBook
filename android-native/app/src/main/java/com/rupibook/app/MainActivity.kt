@@ -12,6 +12,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -52,13 +55,24 @@ class MainActivity : ComponentActivity() {
     setContent {
       RupiTheme(theme) {
         val session by container.sessionStore.session.collectAsStateWithLifecycle()
+        com.rupibook.app.ui.shell.Intro(signedIn = session?.bookId != null) {
         Crossfade(session?.bookId != null, animationSpec = tween(Motion.PAGE), label = "auth") { signedIn ->
           val s = session
           val newPassword by container.finance.needsNewPassword.collectAsStateWithLifecycle()
           if (signedIn && s != null && newPassword) {
             com.rupibook.app.ui.screens.NewPasswordScreen()
           } else if (signedIn && s != null) {
-            AppShell(s, theme) { theme = it; prefs.edit().putString("theme", it.name).apply(); applyBars() }
+            var storySeen by remember { mutableStateOf(prefs.getBoolean("story_seen", false)) }
+            androidx.compose.foundation.layout.Box {
+              // Hidden from screen readers while the story covers it, so they read only the story.
+              androidx.compose.foundation.layout.Box(if (storySeen) Modifier else Modifier.clearAndSetSemantics {}) {
+                AppShell(s, theme) { theme = it; prefs.edit().putString("theme", it.name).apply(); applyBars() }
+              }
+              if (!storySeen) com.rupibook.app.ui.shell.WelcomeStory {
+                prefs.edit().putBoolean("story_seen", true).apply()
+                storySeen = true
+              }
+            }
           } else {
             val notice by container.finance.notice.collectAsStateWithLifecycle()
             LoginScreen(busy, error ?: notice) {
@@ -66,6 +80,7 @@ class MainActivity : ComponentActivity() {
               CustomTabsIntent.Builder().build().launchUrl(this, container.supabase.googleSignInUrl())
             }
           }
+        }
         }
       }
     }

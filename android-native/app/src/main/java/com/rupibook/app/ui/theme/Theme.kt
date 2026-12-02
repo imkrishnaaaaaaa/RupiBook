@@ -21,57 +21,68 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.rupibook.app.R
 
-// Tokens copied from the web app (app/src/index.css). Change both together.
+// The app chrome is black, white and grey only. Colour lives in content: bank logos, category icons, charts.
+// The web app still uses the old mint tokens in app/src/index.css until it follows this look.
 @Immutable
 data class RupiColors(
   val bg: Color, val surface: Color, val surface2: Color, val surface3: Color,
   val line: Color, val lineStrong: Color,
   val text1: Color, val text2: Color, val text3: Color,
+  /** The ink colour for primary actions, selected states and links. Black in light mode, white in dark mode. */
   val brand: Color, val brandStrong: Color, val brandTint: Color, val onBrand: Color,
+  /** Warnings are ink too. Screens mark them with bold text and an icon, not a colour. */
   val danger: Color, val dangerTint: Color, val warning: Color, val info: Color,
+  /** Content colour for chart lines and fills, the one place colour is allowed besides logos and category icons. */
+  val chartFrom: Color, val chartTo: Color,
   val isDark: Boolean,
 )
 
+// Every text colour passes 4.5 to 1 on bg and all three surfaces (WCAG AA).
 val DarkColors = RupiColors(
-  bg = Color(0xFF0A0C11), surface = Color(0xFF12151C), surface2 = Color(0xFF191D26), surface3 = Color(0xFF222734),
-  line = Color.White.copy(alpha = 0.07f), lineStrong = Color.White.copy(alpha = 0.14f),
-  text1 = Color(0xFFF0F2F5), text2 = Color(0xFF9BA2AE), text3 = Color(0xFF838A97),
-  brand = Color(0xFF2CE0A7), brandStrong = Color(0xFF6FF0CC), brandTint = Color(0xFF2CE0A7).copy(alpha = 0.12f), onBrand = Color(0xFF06281D),
-  danger = Color(0xFFFF6369), dangerTint = Color(0xFFFF6369).copy(alpha = 0.13f), warning = Color(0xFFFFB224), info = Color(0xFF62A6FF),
+  bg = Color(0xFF000000), surface = Color(0xFF141416), surface2 = Color(0xFF1E1E21), surface3 = Color(0xFF2A2A2E),
+  line = Color.White.copy(alpha = 0.08f), lineStrong = Color.White.copy(alpha = 0.16f),
+  text1 = Color(0xFFF5F5F7), text2 = Color(0xFFA8A8AE), text3 = Color(0xFF97979D),
+  brand = Color(0xFFF5F5F7), brandStrong = Color.White, brandTint = Color.White.copy(alpha = 0.10f), onBrand = Color.Black,
+  danger = Color(0xFFF5F5F7), dangerTint = Color.White.copy(alpha = 0.10f), warning = Color(0xFFF5F5F7), info = Color(0xFFA8A8AE),
+  chartFrom = Color(0xFF6E9BFF), chartTo = Color(0xFFB98CFF),
   isDark = true,
 )
 
 val LightColors = RupiColors(
-  bg = Color(0xFFF6F6F3), surface = Color(0xFFFFFFFF), surface2 = Color(0xFFF1F1EC), surface3 = Color(0xFFE8E8E2),
-  line = Color(0xFF16181D).copy(alpha = 0.08f), lineStrong = Color(0xFF16181D).copy(alpha = 0.16f),
-  // Every text colour here passes 4.5 to 1 on the page (WCAG AA). Same values as app/src/index.css.
-  text1 = Color(0xFF16181D), text2 = Color(0xFF565D68), text3 = Color(0xFF686E79),
-  brand = Color(0xFF06795A), brandStrong = Color(0xFF05664C), brandTint = Color(0xFF0C9F76).copy(alpha = 0.10f), onBrand = Color.White,
-  danger = Color(0xFFC0313B), dangerTint = Color(0xFFC0313B).copy(alpha = 0.10f), warning = Color(0xFFB97A0A), info = Color(0xFF256FD4),
+  bg = Color.White, surface = Color(0xFFF4F4F5), surface2 = Color(0xFFEAEAEC), surface3 = Color(0xFFE0E0E3),
+  line = Color.Black.copy(alpha = 0.07f), lineStrong = Color.Black.copy(alpha = 0.14f),
+  text1 = Color(0xFF0A0A0A), text2 = Color(0xFF48484E), text3 = Color(0xFF5E5E65),
+  brand = Color(0xFF0A0A0A), brandStrong = Color.Black, brandTint = Color.Black.copy(alpha = 0.06f), onBrand = Color.White,
+  danger = Color(0xFF0A0A0A), dangerTint = Color.Black.copy(alpha = 0.06f), warning = Color(0xFF0A0A0A), info = Color(0xFF48484E),
+  chartFrom = Color(0xFF2F6BFF), chartTo = Color(0xFF8A4DFF),
   isDark = false,
 )
 
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
 private fun variable(res: Int, w: Int) = Font(res, FontWeight(w), variationSettings = FontVariation.Settings(FontVariation.weight(w)))
-val Display = FontFamily(variable(R.font.space_grotesk, 500), variable(R.font.space_grotesk, 600), variable(R.font.space_grotesk, 700))
-val Body = FontFamily(variable(R.font.inter, 400), variable(R.font.inter, 500), variable(R.font.inter, 600))
+// Nunito: rounded and friendly. Its digits all have the same width, so amounts do not jump as they change.
+val Display = FontFamily(variable(R.font.nunito, 700), variable(R.font.nunito, 800))
+val Body = FontFamily(variable(R.font.nunito, 500), variable(R.font.nunito, 600), variable(R.font.nunito, 700))
 
 // Three sizes per screen at most: display for money, title, body. Caption for small meta text.
+// Nunito is light at 400, so body text starts at 500.
 object RupiType {
   private const val TNUM = "tnum"
-  val hero = TextStyle(fontFamily = Display, fontWeight = FontWeight(600), fontSize = 40.sp, lineHeight = 44.sp, fontFeatureSettings = TNUM, letterSpacing = (-0.8).sp)
-  val amount = TextStyle(fontFamily = Display, fontWeight = FontWeight(600), fontSize = 28.sp, lineHeight = 32.sp, fontFeatureSettings = TNUM, letterSpacing = (-0.4).sp)
-  val title = TextStyle(fontFamily = Display, fontWeight = FontWeight(600), fontSize = 18.sp, lineHeight = 24.sp)
-  val body = TextStyle(fontFamily = Body, fontWeight = FontWeight(400), fontSize = 15.sp, lineHeight = 21.sp)
-  val bodyStrong = body.copy(fontWeight = FontWeight(500))
-  val money = TextStyle(fontFamily = Display, fontWeight = FontWeight(500), fontSize = 15.sp, lineHeight = 21.sp, fontFeatureSettings = TNUM)
-  val caption = TextStyle(fontFamily = Body, fontWeight = FontWeight(500), fontSize = 13.sp, lineHeight = 17.sp)
+  val hero = TextStyle(fontFamily = Display, fontWeight = FontWeight(800), fontSize = 40.sp, lineHeight = 46.sp, fontFeatureSettings = TNUM, letterSpacing = (-0.6).sp)
+  val amount = TextStyle(fontFamily = Display, fontWeight = FontWeight(800), fontSize = 28.sp, lineHeight = 34.sp, fontFeatureSettings = TNUM, letterSpacing = (-0.3).sp)
+  /** Page titles at the top of each tab, big and bold like Apple's large titles. */
+  val headline = TextStyle(fontFamily = Display, fontWeight = FontWeight(800), fontSize = 30.sp, lineHeight = 36.sp, letterSpacing = (-0.4).sp)
+  val title = TextStyle(fontFamily = Display, fontWeight = FontWeight(800), fontSize = 18.sp, lineHeight = 24.sp)
+  val body = TextStyle(fontFamily = Body, fontWeight = FontWeight(500), fontSize = 15.sp, lineHeight = 21.sp)
+  val bodyStrong = body.copy(fontWeight = FontWeight(700))
+  val money = TextStyle(fontFamily = Display, fontWeight = FontWeight(700), fontSize = 15.sp, lineHeight = 21.sp, fontFeatureSettings = TNUM)
+  val caption = TextStyle(fontFamily = Body, fontWeight = FontWeight(600), fontSize = 13.sp, lineHeight = 17.sp)
   /** Tab labels, chart axis labels, badges. The smallest text in the app. */
-  val micro = TextStyle(fontFamily = Body, fontWeight = FontWeight(500), fontSize = 11.sp, lineHeight = 14.sp)
+  val micro = TextStyle(fontFamily = Body, fontWeight = FontWeight(600), fontSize = 11.sp, lineHeight = 14.sp)
   /** The amount being typed on the Add screen. */
-  val entry = TextStyle(fontFamily = Display, fontWeight = FontWeight(600), fontSize = 44.sp, lineHeight = 48.sp, fontFeatureSettings = TNUM, letterSpacing = (-0.8).sp)
+  val entry = TextStyle(fontFamily = Display, fontWeight = FontWeight(800), fontSize = 44.sp, lineHeight = 50.sp, fontFeatureSettings = TNUM, letterSpacing = (-0.6).sp)
   /** Number keys on the keypad. */
-  val keypad = TextStyle(fontFamily = Display, fontWeight = FontWeight(600), fontSize = 23.sp, lineHeight = 28.sp, fontFeatureSettings = TNUM)
+  val keypad = TextStyle(fontFamily = Display, fontWeight = FontWeight(700), fontSize = 23.sp, lineHeight = 28.sp, fontFeatureSettings = TNUM)
 }
 
 // Material parts (dialogs, date and time pickers, text buttons) read MaterialTheme, not RupiType.
@@ -92,7 +103,7 @@ private val MaterialShapes = androidx.compose.material3.Shapes(
 )
 
 object Space { val xs = 4.dp; val sm = 8.dp; val md = 12.dp; val lg = 16.dp; val xl = 24.dp; val xxl = 32.dp; val xxxl = 48.dp }
-object Radius { val card = 20.dp; val sheet = 28.dp; val control = 14.dp }
+object Radius { val card = 24.dp; val sheet = 32.dp; val control = 18.dp }
 
 object Motion {
   // Same curve as the web app's --ease-out.
@@ -103,6 +114,20 @@ object Motion {
   // Web spring stiffness 500, damping 40 gives a damping ratio of about 0.9.
   fun <T> pill() = spring<T>(dampingRatio = 0.9f, stiffness = 500f)
   fun <T> press() = spring<T>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
+  /** A visible overshoot for things that pop in, like the splash tiles. Use it for big moments only. */
+  fun <T> bounce() = spring<T>(dampingRatio = 0.55f, stiffness = 380f)
+}
+
+/**
+ * True when the phone's "Remove animations" setting is on. Compose then ends every animation at once,
+ * so long sequences like the splash are skipped instead of flashing by.
+ */
+@Composable
+fun reducedMotion(): Boolean {
+  val ctx = androidx.compose.ui.platform.LocalContext.current
+  return androidx.compose.runtime.remember {
+    android.provider.Settings.Global.getFloat(ctx.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+  }
 }
 
 val LocalRupi = staticCompositionLocalOf { DarkColors }

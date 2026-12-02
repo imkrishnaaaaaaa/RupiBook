@@ -1,5 +1,10 @@
 package com.rupibook.app.ui.shell
 
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Bell
+import com.composables.icons.lucide.CirclePlus
+import com.composables.icons.lucide.House
+import com.composables.icons.lucide.Wallet
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -27,13 +32,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.border
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import com.rupibook.app.ui.components.glassStyle
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeEffect
+import dev.chrisbanes.haze.hazeSource
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.AddCircle
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -83,7 +92,7 @@ import kotlinx.coroutines.launch
 
 private data class Tab(val label: String, val icon: ImageVector)
 // Add sits in the middle so the most used action stays under the thumb. Khata and Ask AI join only once they exist.
-private val TABS = listOf(Tab("Home", Icons.Rounded.Home), Tab("Add", Icons.Rounded.AddCircle), Tab("Money", Icons.Rounded.AccountBalanceWallet))
+private val TABS = listOf(Tab("Home", Lucide.House), Tab("Add", Lucide.CirclePlus), Tab("Money", Lucide.Wallet))
 private const val ADD_TAB = 1
 private enum class Overlay { SETTINGS, INBOX, SEARCH }
 
@@ -108,15 +117,20 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
   val notes by notesFlow.collectAsStateWithLifecycle(emptyList())
   val unread = notes.count { it.readAt == null }
   val open: (ExpenseEntity) -> Unit = { editing = it }
+  val glass = remember { HazeState() }
+  val density = androidx.compose.ui.platform.LocalDensity.current
+  var navHeight by remember { mutableStateOf(88.dp) }
+  // Home greets by first name. The email is never shown here, so a sign in without a name keeps the app name.
+  val greeting = session.name?.trim()?.substringBefore(' ')?.takeIf { it.isNotEmpty() }?.let { "Hi, $it" } ?: "RupiBook"
 
 
   androidx.compose.runtime.CompositionLocalProvider(com.rupibook.app.ui.components.LocalToast provides toast) {
   Box(Modifier.fillMaxSize().background(c.bg)) {
     Column(Modifier.fillMaxSize()) {
       Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-        Text(if (pager.currentPage == 0) "RupiBook" else TABS[pager.currentPage].label, style = RupiType.title, color = c.text1, modifier = Modifier.weight(1f))
+        Text(if (pager.currentPage == 0) greeting else TABS[pager.currentPage].label, style = RupiType.headline, color = c.text1, modifier = Modifier.weight(1f))
         Box {
-          IconButton(Icons.Rounded.Notifications, if (unread > 0) "$unread unread notifications" else "Notifications", { overlay = Overlay.INBOX })
+          IconButton(Lucide.Bell, if (unread > 0) "$unread unread notifications" else "Notifications", { overlay = Overlay.INBOX })
           if (unread > 0) Box(
             Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(18.dp).clip(CircleShape).background(c.danger),
             contentAlignment = Alignment.Center,
@@ -129,19 +143,27 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
           }
         }
       }
-      HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1) { page ->
-        val pad = PaddingValues(bottom = Space.lg)
-        when (page) {
-          1 -> AddScreen(data, toast, pad) { account = null to Unit }
-          2 -> MoneyScreen(data, pad, { account = it to Unit }, { score = it to Unit }, toast, open)
-          else -> PullToRefreshBox(
-            isRefreshing = sync is SyncState.Running,
-            onRefresh = { scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } },
-          ) { StatsScreen(data, open, { overlay = Overlay.SEARCH }, pad) }
+      // The bar floats over the pages so lists scroll under its glass. Pages pad their end by the bar's height.
+      Box(Modifier.weight(1f).fillMaxWidth()) {
+        HorizontalPager(pager, Modifier.fillMaxSize().hazeSource(glass), beyondViewportPageCount = 1) { page ->
+          val pad = PaddingValues(bottom = navHeight + Space.lg)
+          when (page) {
+            1 -> AddScreen(data, toast, pad) { account = null to Unit }
+            2 -> MoneyScreen(data, pad, { account = it to Unit }, { score = it to Unit }, toast, open)
+            else -> PullToRefreshBox(
+              isRefreshing = sync is SyncState.Running,
+              onRefresh = { scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } },
+            ) {
+              StatsScreen(data, open, { overlay = Overlay.SEARCH },
+                { scope.launch { pager.animateScrollToPage(ADD_TAB, animationSpec = Motion.pill()) } },
+                { scope.launch { pager.animateScrollToPage(2, animationSpec = Motion.pill()) } }, pad)
+            }
+          }
         }
-      }
-      BottomNav(pager.currentPage + pager.currentPageOffsetFraction) { i ->
-        scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.pill()) }
+        BottomNav(
+          pager.currentPage + pager.currentPageOffsetFraction, glass,
+          Modifier.align(Alignment.BottomCenter).onSizeChanged { navHeight = with(density) { it.height.toDp() } },
+        ) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.pill()) } }
       }
     }
 
@@ -168,32 +190,42 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
   }
 }
 
-/** Icon with a small name under it, like the web app. The pill follows the pager while swiping. */
+/** A frosted glass pill: the page shows through, blurred. The pill follows the pager while swiping. */
 @Composable
-private fun BottomNav(position: Float, onTab: (Int) -> Unit) {
+private fun BottomNav(position: Float, glass: HazeState, modifier: Modifier, onTab: (Int) -> Unit) {
   val c = rupi
-  Box(Modifier.fillMaxWidth().background(c.bg).navigationBarsPadding().padding(horizontal = Space.md, vertical = Space.sm)) {
+  // A soft fade under the pill, so page text never shows sharp in the strip below it.
+  val fade = androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.55f to c.bg.copy(alpha = 0.85f), 1f to c.bg)
+  Box(modifier.fillMaxWidth().background(fade).navigationBarsPadding().padding(horizontal = Space.md, vertical = Space.sm)) {
     // Grows with large text, so the tab names never touch the edge.
-    BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(CircleShape).background(c.surface)) {
+    BoxWithConstraints(
+      Modifier.fillMaxWidth().heightIn(min = 64.dp).shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f))
+        .clip(CircleShape).hazeEffect(glass, glassStyle(c)).border(1.dp, c.lineStrong, CircleShape),
+    ) {
       val w = maxWidth / TABS.size
+      // The ink pill follows the pager while swiping. Only the tab under it shows its name, like sample 1 in docs/UI_REVAMP.md.
       Box(Modifier.matchParentSize()) {
-        Box(Modifier.offset(x = w * position).width(w).fillMaxHeight().padding(5.dp).clip(CircleShape).background(c.brandTint))
+        Box(Modifier.offset(x = w * position).width(w).fillMaxHeight().padding(6.dp).clip(CircleShape).background(c.brand))
       }
       Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
         TABS.forEachIndexed { i, t ->
           val active = kotlin.math.abs(position - i) < 0.5f
-          Column(
-            Modifier.weight(1f).pressable({ onTab(i) }, haptic = true, role = androidx.compose.ui.semantics.Role.Tab)
-              .semantics { selected = active },
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+          val tint by androidx.compose.animation.animateColorAsState(
+            when { active -> c.onBrand; i == ADD_TAB -> c.text1; else -> c.text2 }, tween(Motion.PRESS), label = "tabTint")
+          Row(
+            Modifier.weight(1f).heightIn(min = 52.dp).pressable({ onTab(i) }, haptic = true, role = androidx.compose.ui.semantics.Role.Tab)
+              .clearAndSetSemantics { contentDescription = t.label; selected = active },
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
           ) {
-            // Add is always in the brand colour and a bit bigger, so it reads as the main action on every tab.
-            val isAdd = i == ADD_TAB
-            // Same box for every icon, so the three names stay on one line.
-            Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-              Icon(t.icon, contentDescription = null, tint = if (active || isAdd) c.brand else c.text2, modifier = Modifier.size(if (isAdd) 28.dp else 22.dp))
+            // Add is a bit bigger, so it reads as the main action on every tab.
+            Icon(t.icon, contentDescription = null, tint = tint, modifier = Modifier.size(if (i == ADD_TAB) 26.dp else 22.dp))
+            AnimatedVisibility(
+              active,
+              enter = androidx.compose.animation.expandHorizontally(Motion.pill()) + fadeIn(tween(Motion.SMALL)),
+              exit = androidx.compose.animation.shrinkHorizontally(Motion.pill()) + fadeOut(tween(Motion.PRESS)),
+            ) {
+              Text(t.label, style = RupiType.bodyStrong, color = tint, maxLines = 1, softWrap = false, modifier = Modifier.padding(start = Space.sm))
             }
-            Text(t.label, style = RupiType.micro, color = if (active) c.brand else c.text2, modifier = Modifier.padding(top = 2.dp))
           }
         }
       }

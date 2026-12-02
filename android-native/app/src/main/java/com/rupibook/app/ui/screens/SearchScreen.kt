@@ -1,5 +1,10 @@
 package com.rupibook.app.ui.screens
 
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.SlidersHorizontal
+import com.composables.icons.lucide.SearchX
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,9 +29,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -133,7 +135,7 @@ fun SearchScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onBack: () -> 
           Modifier.weight(1f).clip(RoundedCornerShape(Radius.control)).background(c.surface).padding(horizontal = Space.lg, vertical = 14.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Icon(Icons.Rounded.Search, contentDescription = null, tint = c.text2, modifier = Modifier.size(20.dp))
+          Icon(Lucide.Search, contentDescription = null, tint = c.text2, modifier = Modifier.size(20.dp))
           Box(Modifier.weight(1f).padding(start = Space.md)) {
             if (q.isEmpty()) Text("Notes, places, tags, accounts", style = RupiType.body, color = c.text3)
             BasicTextField(q, { q = it }, singleLine = true, textStyle = RupiType.body.copy(color = c.text1),
@@ -143,7 +145,7 @@ fun SearchScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onBack: () -> 
         // Filter button with a count of the filters that are on.
         Box(Modifier.padding(start = Space.sm).size(52.dp).pressable({ showFilters = true }).clip(RoundedCornerShape(Radius.control))
           .background(if (filters.active > 0) c.brandTint else c.surface), contentAlignment = Alignment.Center) {
-          Icon(Icons.Rounded.Tune, contentDescription = "Filters", tint = if (filters.active > 0) c.brand else c.text1)
+          Icon(Lucide.SlidersHorizontal, contentDescription = "Filters", tint = if (filters.active > 0) c.brand else c.text1)
           if (filters.active > 0) Box(Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp).clip(CircleShape).background(c.brand), contentAlignment = Alignment.Center) {
             Text(filters.active.toString(), style = RupiType.micro, color = c.onBrand)
           }
@@ -155,14 +157,18 @@ fun SearchScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onBack: () -> 
         if (filters != SearchFilters()) Text("Clear", style = RupiType.bodyStrong, color = c.brand,
           modifier = Modifier.pressable({ filters = SearchFilters() }).padding(Space.sm))
       }
-      Row(Modifier.padding(Space.lg)) {
-        Stat("Total", money(total), Modifier.weight(1f))
-        Stat("Entries", results.size.toString(), Modifier.weight(1f))
-        Stat("Average", money(if (results.isEmpty()) 0 else total / results.size), Modifier.weight(1f))
+      com.rupibook.app.ui.components.RCard(Modifier.padding(Space.lg).fillMaxWidth()) {
+        Row {
+          Stat("Total", money(total), Modifier.weight(1f))
+          Stat("Entries", results.size.toString(), Modifier.weight(1f))
+          Stat("Average", money(if (results.isEmpty()) 0 else total / results.size), Modifier.weight(1f))
+        }
       }
     }
-    if (results.isEmpty()) item { EmptyNote("Nothing here", "Try another word, or change the filters.") }
-    items(results, key = { it.id }) { ExpenseRow(it, data, { onOpen(it) }, modifier = Modifier.animateItem()) }
+    if (results.isEmpty()) item { EmptyNote("Nothing here", "Try another word, or change the filters.", icon = Lucide.SearchX) }
+    itemsIndexed(results, key = { _, e -> e.id }) { i, e ->
+      ExpenseRow(e, data, { onOpen(e) }, modifier = Modifier.animateItem().grouped(i, results.size), tone = c.surface)
+    }
   }
 
   if (showFilters) FilterDialog(filters, data, today, onApply = { filters = it; showFilters = false }, onDismiss = { showFilters = false })

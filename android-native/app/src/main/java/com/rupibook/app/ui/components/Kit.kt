@@ -1,5 +1,14 @@
 package com.rupibook.app.ui.components
 
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Trash2
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.CircleAlert
+import com.composables.icons.lucide.ArrowLeft
+import com.composables.icons.lucide.ChevronRight
+import com.composables.icons.lucide.Eye
+import com.composables.icons.lucide.EyeOff
+import com.composables.icons.lucide.Plus
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
@@ -25,11 +34,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Visibility
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Column
@@ -53,14 +57,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -96,12 +106,12 @@ fun Modifier.pressable(onClick: (() -> Unit)?, haptic: Boolean = false, role: an
   val source = remember { MutableInteractionSource() }
   val pressed by source.collectIsPressedAsState()
   val scale by animateFloatAsState(if (pressed) 0.96f else 1f, Motion.press(), label = "press")
-  val h = LocalHapticFeedback.current
+  val play = rememberFeedback()
   return this
     .graphicsLayer { scaleX = scale; scaleY = scale }
     // The role makes TalkBack say "button" (or "tab"), which a bare clickable does not.
     .clickable(interactionSource = source, indication = null, role = role) {
-      if (haptic) h.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+      if (haptic) play(Feel.TICK)
       onClick()
     }
 }
@@ -139,6 +149,30 @@ fun CountUpMoney(paise: Long, style: TextStyle, modifier: Modifier = Modifier, c
   val shown = from + ((to - from) * anim.value.toDouble()).toLong()
   // Whole rupees only, so the number does not jitter through paise while it counts.
   Text(money(shown, whole = true), style = style, color = color, modifier = modifier, maxLines = 1, softWrap = false)
+}
+
+/**
+ * Money whose digits roll like a meter when the value changes: up when it grows, down when it shrinks.
+ * Digits are keyed from the right, so ones stay ones when the number gets longer. Nunito digits are all one width, so nothing shifts.
+ */
+@Composable
+fun RollingMoney(paise: Long, style: TextStyle, modifier: Modifier = Modifier, color: androidx.compose.ui.graphics.Color = rupi.text1) {
+  val text = money(paise, whole = true)
+  var last by remember { mutableStateOf(paise) }
+  val up = paise >= last
+  LaunchedEffect(paise) { last = paise }
+  // Read as one amount by screen readers, not as separate digits.
+  Row(modifier.clearAndSetSemantics { contentDescription = text }) {
+    text.forEachIndexed { i, ch ->
+      androidx.compose.runtime.key(text.length - i) {
+        androidx.compose.animation.AnimatedContent(ch, label = "digit", transitionSpec = {
+          val dir = if (up) 1 else -1
+          (slideInVertically(Motion.pill()) { it * dir } + fadeIn(tween(Motion.SMALL))) togetherWith
+            (slideOutVertically(Motion.pill()) { -it * dir } + fadeOut(tween(Motion.PRESS)))
+        }) { Text(it.toString(), style = style, color = color, maxLines = 1, softWrap = false) }
+      }
+    }
+  }
 }
 
 @Composable
@@ -189,8 +223,9 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun EmptyNote(title: String, body: String, modifier: Modifier = Modifier) {
+fun EmptyNote(title: String, body: String, modifier: Modifier = Modifier, icon: ImageVector? = null) {
   Column(modifier.fillMaxWidth().padding(Space.xxl), horizontalAlignment = Alignment.CenterHorizontally) {
+    if (icon != null) RoundIcon(icon, Modifier.padding(bottom = Space.lg), tint = rupi.text2, size = 64.dp)
     Text(title, style = RupiType.title, color = rupi.text1)
     Text(body, style = RupiType.body, color = rupi.text2, modifier = Modifier.padding(top = Space.sm), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
   }
@@ -236,15 +271,18 @@ class ToastState(private val scope: kotlinx.coroutines.CoroutineScope = com.rupi
   var action: Pair<String, () -> Unit>? = null; private set
   /** True while work is running: the capsule shows a spinner and does not hide by itself. */
   var busy by mutableStateOf(false); private set
-  /** Whether the last finished message was a failure, so it shows a red dot. */
+  /** Whether the last finished message was a failure, so it shows an alert icon. */
   var failed by mutableStateOf(false); private set
   private var seq by mutableStateOf(0)
-  fun show(text: String, action: Pair<String, suspend () -> Unit>? = null, failed: Boolean = false) {
+  /** Played by the toast host when the message shows. A failure always feels like a warning. */
+  var feel: Feel? = null; private set
+  fun show(text: String, action: Pair<String, suspend () -> Unit>? = null, failed: Boolean = false, feel: Feel? = null) {
     this.action = action?.let { (label, run) -> label to { scope.launch { run() }; Unit } }
     this.failed = failed
+    this.feel = feel ?: if (failed) Feel.WARNING else null
     busy = false; message = text; seq++
   }
-  fun working(text: String) { action = null; failed = false; busy = true; message = text; seq++ }
+  fun working(text: String) { action = null; failed = false; feel = null; busy = true; message = text; seq++ }
   fun hide() { message = null }
   val key get() = seq
 }
@@ -259,7 +297,10 @@ private class LastToast { var text = ""; var action: Pair<String, () -> Unit>? =
 fun ToastHost(state: ToastState, modifier: Modifier = Modifier) {
   val c = rupi
   // Messages with an action (like Undo) stay longer, so there is time to tap it.
-  LaunchedEffect(state.key) { if (state.message != null && !state.busy) { delay(if (state.action != null) 5000 else 2600); state.hide() } }
+  val play = rememberFeedback()
+  LaunchedEffect(state.key) {
+    if (state.message != null && !state.busy) { state.feel?.let(play); delay(if (state.action != null) 5000 else 2600); state.hide() }
+  }
   val drop = androidx.compose.animation.core.spring<IntOffset>(dampingRatio = 0.72f, stiffness = 380f)
   val grow = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.72f, stiffness = 380f)
   // Keeps the last text on screen while the capsule animates away.
@@ -283,11 +324,20 @@ fun ToastHost(state: ToastState, modifier: Modifier = Modifier) {
           .padding(start = Space.lg, end = if (shownAction == null) Space.lg else Space.sm, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
       ) {
-        androidx.compose.animation.AnimatedContent(state.busy, label = "toastIcon",
-          transitionSpec = { (fadeIn(tween(Motion.SMALL)) + scaleIn(tween(Motion.SMALL), 0.5f)) togetherWith fadeOut(tween(Motion.PRESS)) },
-        ) { working ->
-          if (working) Spinner(c.brand, 14.dp)
-          else Box(Modifier.size(14.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(8.dp).clip(CircleShape).background(if (state.failed) c.danger else c.brand)) }
+        // The icon says what happened: a check for a save, a bin for a delete, an alert for a failure. It pops in with a bounce.
+        val icon = when {
+          state.busy -> null
+          state.failed -> Lucide.CircleAlert
+          state.feel == Feel.WARNING -> Lucide.Trash2
+          else -> Lucide.Check
+        }
+        androidx.compose.animation.AnimatedContent(state.busy to icon, label = "toastIcon",
+          transitionSpec = { (fadeIn(tween(Motion.PRESS)) + scaleIn(Motion.bounce(), 0.3f)) togetherWith fadeOut(tween(Motion.PRESS)) },
+        ) { (working, ic) ->
+          if (working || ic == null) Spinner(c.brand, 14.dp)
+          else Box(Modifier.size(22.dp).clip(CircleShape).background(c.brand), contentAlignment = Alignment.Center) {
+            Icon(ic, contentDescription = null, tint = c.onBrand, modifier = Modifier.size(13.dp))
+          }
         }
         androidx.compose.animation.AnimatedContent(shown, label = "toastText",
           transitionSpec = { (slideInVertically(tween(Motion.SMALL, easing = Motion.EaseOut)) { it / 2 } + fadeIn(tween(Motion.SMALL))) togetherWith
@@ -308,7 +358,7 @@ fun ToastHost(state: ToastState, modifier: Modifier = Modifier) {
 fun BackBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
   val c = rupi
   Row(Modifier.fillMaxWidth().padding(horizontal = Space.sm, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
-    IconButton(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+    IconButton(Lucide.ArrowLeft, "Back", onBack)
     Text(title, style = RupiType.title, color = c.text1, modifier = Modifier.weight(1f).padding(start = Space.xs))
     actions()
   }
@@ -362,7 +412,7 @@ fun InputBox(
       )
     }
     if (password) IconButton(
-      if (visible) androidx.compose.material.icons.Icons.Rounded.VisibilityOff else androidx.compose.material.icons.Icons.Rounded.Visibility,
+      if (visible) Lucide.EyeOff else Lucide.Eye,
       if (visible) "Hide password" else "Show password", { visible = !visible }, tint = c.text2,
     )
   }
@@ -381,14 +431,26 @@ fun SecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modi
 
 /** One tappable row in a settings list: title, grey hint, and a chevron. */
 @Composable
-fun NavRow(title: String, hint: String?, onClick: () -> Unit) {
+fun NavRow(
+  title: String, hint: String?, icon: ImageVector? = null, chevron: Boolean = true,
+  hintColor: androidx.compose.ui.graphics.Color = rupi.text2, onClick: () -> Unit,
+) {
   val c = rupi
   Row(Modifier.fillMaxWidth().pressable(onClick).padding(vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
+    if (icon != null) RoundIcon(icon, Modifier.padding(end = Space.md))
     Column(Modifier.weight(1f)) {
       Text(title, style = RupiType.bodyStrong, color = c.text1)
-      if (hint != null) Text(hint, style = RupiType.caption, color = c.text2)
+      if (hint != null) Text(hint, style = RupiType.caption, color = hintColor)
     }
-    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = c.text3)
+    if (chevron) Icon(Lucide.ChevronRight, contentDescription = null, tint = c.text3)
+  }
+}
+
+/** The round grey icon at the start of a row, the same on every screen. */
+@Composable
+fun RoundIcon(icon: ImageVector, modifier: Modifier = Modifier, tint: androidx.compose.ui.graphics.Color = rupi.text1, size: Dp = 40.dp) {
+  Box(modifier.size(size).clip(CircleShape).background(rupi.surface2), contentAlignment = Alignment.Center) {
+    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(size / 2))
   }
 }
 
@@ -427,4 +489,87 @@ suspend fun ToastState.during(workingText: String, doneText: String, block: susp
   val result = runCatching { block() }
   delay((700 - (System.currentTimeMillis() - start)).coerceAtLeast(0))
   result.onSuccess { show(doneText) }.onFailure { show(it.message ?: "Something went wrong", failed = true) }
+}
+
+/**
+ * A small grey pill for an action inside a row, like "Set balance", in the style of the App Store's Get button.
+ * Without onClick it only looks like a pill, for rows where the parent already handles the tap.
+ */
+@Composable
+fun ActionPill(text: String, onClick: (() -> Unit)? = null, modifier: Modifier = Modifier) {
+  val c = rupi
+  Text(
+    text, style = RupiType.caption.copy(fontWeight = androidx.compose.ui.text.font.FontWeight(700)), color = c.text1, maxLines = 1,
+    modifier = modifier.clip(CircleShape).background(c.surface3).then(if (onClick != null) Modifier.pressable(onClick) else Modifier)
+      .padding(horizontal = Space.md, vertical = 6.dp),
+  )
+}
+
+/** A text action. Links are ink like body text, so the chevron (or a plus, for adding) is what marks them as tappable. */
+@Composable
+fun LinkText(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, adds: Boolean = false) {
+  val c = rupi
+  Row(modifier.pressable(onClick).padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+    if (adds) Icon(Lucide.Plus, null, tint = c.text1, modifier = Modifier.padding(end = Space.xs).size(18.dp))
+    Text(text, style = RupiType.bodyStrong, color = c.text1)
+    if (!adds) Icon(Lucide.ChevronRight, null, tint = c.text2, modifier = Modifier.padding(start = 2.dp).size(20.dp))
+  }
+}
+
+/**
+ * A row of choices inside one grey capsule, with an ink pill that slides to the picked one.
+ * For two to four short options that switch the whole form, like Expense, Income and Move.
+ */
+@Composable
+fun <T> SlidingSwitch(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+  val c = rupi
+  val index = options.indexOf(selected).coerceAtLeast(0)
+  val at by animateFloatAsState(index.toFloat(), Motion.pill(), label = "switch")
+  androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxWidth().height(48.dp).clip(CircleShape).background(c.surface).padding(4.dp)) {
+    val w = maxWidth / options.size
+    Box(Modifier.offset { IntOffset((w * at).roundToPx(), 0) }.width(w).fillMaxHeight().clip(CircleShape).background(c.brand))
+    Row(Modifier.fillMaxSize()) {
+      options.forEachIndexed { i, o ->
+        val on = i == index
+        val tint by androidx.compose.animation.animateColorAsState(if (on) c.onBrand else c.text2, tween(Motion.PRESS), label = "switchTint")
+        Box(
+          Modifier.weight(1f).fillMaxHeight().pressable({ onSelect(o) }, haptic = true, role = androidx.compose.ui.semantics.Role.Tab)
+            .semantics { this.selected = on },
+          contentAlignment = Alignment.Center,
+        ) { Text(label(o), style = RupiType.bodyStrong, color = tint, maxLines = 1) }
+      }
+    }
+  }
+}
+
+/**
+ * Size of a chart dot while its line draws in. 0 until the line reaches [at] (0 to 1 across the chart),
+ * then it grows past full size and settles back, like a spring. Pure math, so a Canvas can call it every frame.
+ */
+fun popScale(progress: Float, at: Float, span: Float = 0.18f): Float {
+  val t = ((progress - at) / span).coerceIn(0f, 1f) - 1f
+  // Ease out back: overshoots about 10 percent before resting at 1.
+  return 1f + 2.70158f * t * t * t + 1.70158f * t * t
+}
+
+/**
+ * Dots joined by a line, for things that happen in steps like FD payouts or SIP months.
+ * The first [done] dots are filled ink, the rest are hollow. The line between filled dots is ink too.
+ */
+@Composable
+fun StepLine(done: Int, total: Int, modifier: Modifier = Modifier) {
+  val c = rupi
+  Canvas(modifier.fillMaxWidth().height(12.dp)) {
+    if (total < 2) return@Canvas
+    val r = 4.dp.toPx(); val y = size.height / 2
+    val step = (size.width - 2 * r) / (total - 1)
+    for (i in 0 until total - 1) {
+      drawLine(if (i < done - 1) c.text1 else c.surface3, Offset(r + i * step, y), Offset(r + (i + 1) * step, y), 2.dp.toPx())
+    }
+    for (i in 0 until total) {
+      val o = Offset(r + i * step, y)
+      if (i < done) drawCircle(c.text1, r, o)
+      else { drawCircle(c.surface, r, o); drawCircle(c.surface3, r - 1.dp.toPx(), o, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx())) }
+    }
+  }
 }

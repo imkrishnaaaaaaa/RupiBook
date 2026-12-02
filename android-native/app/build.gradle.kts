@@ -75,6 +75,8 @@ ksp {
 dependencies {
   implementation(libs.androidx.core.ktx)
   implementation(libs.pdfbox.android)
+  implementation(libs.haze)
+  implementation(libs.lucide)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.runtime.compose)
@@ -86,7 +88,6 @@ dependencies {
   implementation(libs.compose.foundation)
   implementation(libs.compose.animation)
   implementation(libs.compose.material3)
-  implementation(libs.compose.material.icons.extended)
   debugImplementation(libs.compose.ui.tooling)
 
   // Installs the speed profiles Compose ships, also for APKs installed outside the Play Store.

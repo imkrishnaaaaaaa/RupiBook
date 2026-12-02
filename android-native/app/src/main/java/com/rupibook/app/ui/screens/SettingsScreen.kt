@@ -1,5 +1,21 @@
 package com.rupibook.app.ui.screens
 
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.X
+import com.composables.icons.lucide.Target
+import com.composables.icons.lucide.Repeat
+import com.composables.icons.lucide.Shapes
+import com.composables.icons.lucide.BellRing
+import com.composables.icons.lucide.RefreshCw
+import com.composables.icons.lucide.Archive
+import com.composables.icons.lucide.Vibrate
+import com.composables.icons.lucide.Volume2
+import com.composables.icons.lucide.LogOut
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import com.rupibook.app.ui.components.RoundIcon
+import com.rupibook.app.ui.components.SlidingSwitch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,9 +35,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -109,7 +122,7 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
       ChipRail(books, { it.first.toString() == session.bookId }, { it.second }, { b -> run { f.switchBook(b.first); toast.show("Switched to ${b.second}") } }, edge = 0.dp)
       Row(Modifier.padding(top = Space.md), verticalAlignment = Alignment.CenterVertically) {
         InputBox(newBook, { newBook = it }, "New book name", Modifier.weight(1f))
-        IconButton(Icons.Rounded.Add, "Create book", {
+        IconButton(Lucide.Plus, "Create book", {
           if (newBook.isNotBlank()) run { f.createBook(newBook); newBook = ""; books = f.books(); toast.show("Book created") }
         }, tint = c.brand)
       }
@@ -118,9 +131,9 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
 
     FieldLabel("Planning")
     RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.xs)) {
-      NavRow("Budgets", "Monthly limit and per category limits") { open = Manager.BUDGETS }
-      NavRow("Autopay", "Rent, SIPs and bills that repeat each month") { open = Manager.AUTOPAY }
-      NavRow("Categories", "What the money was for, and the kinds inside") { open = Manager.CATEGORIES }
+      NavRow("Budgets", "Monthly limit and per category limits", Lucide.Target) { open = Manager.BUDGETS }
+      NavRow("Autopay", "Rent, SIPs and bills that repeat each month", Lucide.Repeat) { open = Manager.AUTOPAY }
+      NavRow("Categories", "What the money was for, and the kinds inside", Lucide.Shapes) { open = Manager.CATEGORIES }
       // Payment methods are hidden: Add uses accounts instead (PRD_PLAN.md 13.24). MethodsSheet stays for SMS capture setup.
     }
 
@@ -130,9 +143,14 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
       val flow = remember { money.settings() }
       val settings by flow.collectAsStateWithLifecycle(emptyList())
       val day = settings.firstOrNull { it.key == ReminderWorker.KEY_DAY }?.value?.toIntOrNull() ?: ReminderWorker.DEFAULT_DAY
-      Text("Credit score check", style = RupiType.bodyStrong, color = c.text1)
-      Text(if (day == 0) "Off. Pick a day to get a monthly reminder." else "On day $day of each month, a reminder to add your new score.",
-        style = RupiType.caption, color = c.text2, modifier = Modifier.padding(bottom = Space.md))
+      Row(Modifier.padding(bottom = Space.md), verticalAlignment = Alignment.CenterVertically) {
+        RoundIcon(Lucide.BellRing, Modifier.padding(end = Space.md))
+        Column {
+          Text("Credit score check", style = RupiType.bodyStrong, color = c.text1)
+          Text(if (day == 0) "Off. Pick a day to get a monthly reminder." else "On day $day of each month, a reminder to add your new score.",
+            style = RupiType.caption, color = c.text2)
+        }
+      }
       // Bureaus now refresh several times a month, so one check a month is enough to see the trend.
       ChipRail(listOf(0, 1, 5, 10, 15, 20, 25), { it == day }, { if (it == 0) "Off" else it.toString() }, { d ->
         if (d != 0) ensureNotify()
@@ -140,57 +158,73 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
       }, edge = 0.dp)
     }
 
-    FieldLabel("Sync")
-    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), onClick = { scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } }) {
-      Text(
-        when (val s = sync) {
-          SyncState.Idle -> "Not synced yet. Tap to sync."
-          SyncState.Running -> "Syncing…"
-          is SyncState.Done -> "Synced. Tap to sync again."
-          is SyncState.Failed -> "Sync failed: ${s.message}. Tap to retry."
-        },
-        style = RupiType.body, color = if (sync is SyncState.Failed) c.danger else c.text1,
-      )
-    }
-
-    FieldLabel("Backup")
-    // Saved once a week on its own. The file is the escape hatch if the server data is ever lost.
+    FieldLabel("Your data")
+    // Backup is saved once a week on its own. The file is the escape hatch if the server data is ever lost.
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var lastBackup by remember { mutableStateOf(com.rupibook.app.data.Backup.last(ctx)) }
     var backingUp by remember { mutableStateOf(false) }
-    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), onClick = {
-      if (!backingUp) { backingUp = true; scope.launch {
-        runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.rupibook.app.data.Backup.run(ctx, com.rupibook.app.RupiBookApplication.instance.container.localDatabase) } }
-          .onSuccess { toast.show("Saved to $it"); lastBackup = com.rupibook.app.data.Backup.last(ctx) }
-          .onFailure { toast.show("Backup failed: ${it.message}") }
-        backingUp = false
-      } }
-    }) {
-      Text(
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.xs)) {
+      NavRow(
+        "Sync now",
+        when (val s = sync) {
+          SyncState.Idle -> "Not synced yet"
+          SyncState.Running -> "Syncing…"
+          is SyncState.Done -> "Synced at ${android.text.format.DateFormat.getTimeFormat(ctx).format(java.util.Date(s.at))}"
+          is SyncState.Failed -> "Sync failed: ${s.message}"
+        },
+        Lucide.RefreshCw, chevron = false, hintColor = if (sync is SyncState.Failed) c.danger else c.text2,
+      ) { scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } }
+      NavRow(
+        "Back up now",
         when {
           backingUp -> "Saving a backup…"
-          lastBackup == null -> "No backup yet. Saved weekly. Tap to back up now."
-          else -> "Last backup ${java.text.DateFormat.getDateInstance().format(java.util.Date(lastBackup!!.first))}, in ${lastBackup!!.second}. Tap to back up now."
+          lastBackup == null -> "No backup yet. One is saved each week."
+          else -> "Last one ${java.text.DateFormat.getDateInstance().format(java.util.Date(lastBackup!!.first))}, in ${lastBackup!!.second}"
         },
-        style = RupiType.body, color = c.text1,
-      )
+        Lucide.Archive, chevron = false,
+      ) {
+        if (!backingUp) { backingUp = true; scope.launch {
+          runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.rupibook.app.data.Backup.run(ctx, com.rupibook.app.RupiBookApplication.instance.container.localDatabase) } }
+            .onSuccess { toast.show("Saved to $it"); lastBackup = com.rupibook.app.data.Backup.last(ctx) }
+            .onFailure { toast.show("Backup failed: ${it.message}") }
+          backingUp = false
+        } }
+      }
     }
 
     FieldLabel("Appearance")
-    ChipRail(ThemeMode.entries, { it == theme }, { it.name.lowercase().replaceFirstChar(Char::uppercase) }, onTheme)
+    SlidingSwitch(ThemeMode.entries, theme, { it.name.lowercase().replaceFirstChar(Char::uppercase) }, onTheme, Modifier.padding(horizontal = Space.lg))
 
-    Spacer(Modifier.height(Space.xxl))
+    FieldLabel("Feedback")
+    var haptics by remember { mutableStateOf(com.rupibook.app.ui.components.Feedback.hapticsOn(context)) }
+    var sounds by remember { mutableStateOf(com.rupibook.app.ui.components.Feedback.soundsOn(context)) }
+    val play = com.rupibook.app.ui.components.rememberFeedback()
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.xs)) {
+      SwitchRow(Lucide.Vibrate, "Haptics", "Small taps you feel on tabs, saves and deletes", haptics) {
+        haptics = it; com.rupibook.app.ui.components.Feedback.setHaptics(context, it)
+        if (it) play(com.rupibook.app.ui.components.Feel.TICK)
+      }
+      SwitchRow(Lucide.Volume2, "Sounds", "Soft sounds on save, delete and milestones. Silent when your phone is on silent or vibrate.", sounds) {
+        sounds = it; com.rupibook.app.ui.components.Feedback.setSounds(context, it)
+        if (it) play(com.rupibook.app.ui.components.Feel.SUCCESS)
+      }
+    }
+
+    Spacer(Modifier.height(Space.xl))
     // Sign out wipes this phone, so it first uploads what it can and asks if anything is left.
     var checking by remember { mutableStateOf(false) }
     var unsent by remember { mutableStateOf<Int?>(null) }
-    Row(Modifier.padding(horizontal = Space.lg).pressable({
+    RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = PaddingValues(horizontal = Space.lg, vertical = Space.md), onClick = {
       if (!checking) { checking = true; scope.launch {
         val n = runCatching { f.unsentCount() }.getOrDefault(-1); checking = false
         if (n == 0) { f.signOut(); onBack() } else unsent = n
       } }
-    }).padding(vertical = Space.md), verticalAlignment = Alignment.CenterVertically) {
-      Text("Sign out", style = RupiType.bodyStrong, color = c.danger)
-      if (checking) Box(Modifier.padding(start = Space.md)) { com.rupibook.app.ui.components.Spinner(c.danger, 16.dp) }
+    }) {
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        RoundIcon(Lucide.LogOut, Modifier.padding(end = Space.md), tint = c.danger)
+        Text("Sign out", style = RupiType.bodyStrong, color = c.danger, modifier = Modifier.weight(1f))
+        if (checking) com.rupibook.app.ui.components.Spinner(c.danger, 16.dp)
+      }
     }
     unsent?.let { n ->
       com.rupibook.app.ui.components.ConfirmDialog(
@@ -200,7 +234,8 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
         "Sign out anyway", { f.signOut(); onBack() }, { unsent = null },
       )
     }
-    Text("Version ${com.rupibook.app.BuildConfig.VERSION_NAME}", style = RupiType.caption, color = c.text3, modifier = Modifier.padding(Space.lg).navigationBarsPadding())
+    Text("Version ${com.rupibook.app.BuildConfig.VERSION_NAME}", style = RupiType.caption, color = c.text3, textAlign = TextAlign.Center,
+      modifier = Modifier.fillMaxWidth().padding(Space.lg).navigationBarsPadding())
   }
 
   when (open) {
@@ -291,7 +326,7 @@ private fun AutopaySheet(data: BookData, toast: ToastState, onClose: () -> Unit)
           Text("${money(com.rupibook.app.data.FinanceRepository.paise(i.str("amount")))} on day ${i.str("day_of_month")}, ${if (active) "on" else "paused, tap to resume"}",
             style = RupiType.caption, color = c.text2)
         }
-        IconButton(Icons.Rounded.Close, "Delete ${i.str("name")}", { askDelete = (i.str("name") ?: "this autopay") to { run { f.deleteAutopay(i.str("id")!!) } } }, tint = c.text3)
+        IconButton(Lucide.X, "Delete ${i.str("name")}", { askDelete = (i.str("name") ?: "this autopay") to { run { f.deleteAutopay(i.str("id")!!) } } }, tint = c.text3)
       }
     }
     FieldLabel("New autopay", required = true)
@@ -318,6 +353,30 @@ private fun AutopaySheet(data: BookData, toast: ToastState, onClose: () -> Unit)
           adding = false
         } }
       },
+    )
+  }
+}
+
+/** A setting that is on or off. The whole row is the tap target, so the small switch is not the only way in. */
+@Composable
+private fun SwitchRow(icon: ImageVector, title: String, hint: String, on: Boolean, onChange: (Boolean) -> Unit) {
+  val c = rupi
+  Row(
+    Modifier.fillMaxWidth().pressable({ onChange(!on) }, role = androidx.compose.ui.semantics.Role.Switch)
+      .padding(vertical = Space.md),
+    verticalAlignment = Alignment.CenterVertically,
+  ) {
+    RoundIcon(icon, Modifier.padding(end = Space.md))
+    Column(Modifier.weight(1f).padding(end = Space.md)) {
+      Text(title, style = RupiType.bodyStrong, color = c.text1)
+      Text(hint, style = RupiType.caption, color = c.text2)
+    }
+    androidx.compose.material3.Switch(
+      on, null,
+      colors = androidx.compose.material3.SwitchDefaults.colors(
+        checkedTrackColor = c.brand, checkedThumbColor = c.onBrand, checkedBorderColor = c.brand,
+        uncheckedTrackColor = c.surface3, uncheckedThumbColor = c.text2, uncheckedBorderColor = c.lineStrong,
+      ),
     )
   }
 }

@@ -1,5 +1,17 @@
 package com.rupibook.app.ui.screens
 
+import com.rupibook.app.ui.components.Feel
+import androidx.compose.animation.scaleIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.Delete
+import com.composables.icons.lucide.Lucide
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -105,6 +117,9 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
   // Blocks a second tap while the first save is still running, so one tap is one expense.
   var saving by remember { mutableStateOf(false) }
   var copy by remember { mutableStateOf<Pair<ExpenseEntity, Int>?>(null) }
+  var savedTick by remember { mutableStateOf(0) }
+  var showCheck by remember { mutableStateOf(false) }
+  LaunchedEffect(savedTick) { if (savedTick > 0) { showCheck = true; kotlinx.coroutines.delay(900); showCheck = false } }
   val cats = if (income) data.incomeCategories else data.categories
   // Keyed on the mode too: Move and Expense share one list, so a switch back must pick again.
   LaunchedEffect(cats, kind) { if (cat == null || cats.none { it.id == cat }) cat = cats.firstOrNull()?.id }
@@ -142,7 +157,7 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
         f.saveMove(null, acct!!, toAcct!!, paise, note, kotlinx.datetime.Instant.fromEpochMilliseconds(at))
         val moved = money(paise)
         amount = ""; note = ""; whenMs = null
-        toast.show("Moved $moved")
+        toast.show("Moved $moved", feel = Feel.SUCCESS); savedTick++
         return@safeLaunch
       }
       run {
@@ -151,21 +166,27 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
           kotlinx.datetime.Instant.fromEpochMilliseconds(at), acct, extraTags = tags, type = type)
         val saved = (if (income) "+" else "") + money(paise)
         amount = ""; note = ""; tags = emptyList(); whenMs = null; copy = null
-        toast.show("Saved $saved", "Undo" to { f.deleteExpense(id) })
+        toast.show("Saved $saved", "Undo" to { f.deleteExpense(id) }, feel = Feel.SUCCESS); savedTick++
       }
     }
   }
 
   // Three parts: the amount stays fixed on top, only the options scroll, the keypad stays at the bottom.
   Column(Modifier.fillMaxSize().padding(contentPadding)) {
-      ChipRail(listOf("expense", "income", "move"), { it == kind }, { it.replaceFirstChar(Char::uppercase) }, {
+      com.rupibook.app.ui.components.SlidingSwitch(listOf("expense", "income", "move"), kind, { it.replaceFirstChar(Char::uppercase) }, {
         if (it != kind && !saving) { kind = it; cat = null; src = null; mode = null; toAcct = null }
-      })
+      }, Modifier.padding(horizontal = Space.lg))
+      // After a save the amount gives way to a check for a moment, so the save is felt even with the toast out of view.
       AnimatedContent(
-        targetState = (if (income) "+₹" else "₹") + amount.ifEmpty { "0" }, label = "amount",
-        transitionSpec = { (slideInVertically(tween(Motion.SMALL, easing = Motion.EaseOut)) { it / 3 } + fadeIn()) togetherWith fadeOut(tween(Motion.PRESS)) },
-        modifier = Modifier.fillMaxWidth().padding(vertical = Space.md),
-      ) { Text(it, style = RupiType.entry, color = when { amount.isEmpty() -> c.text3; income -> c.brand; else -> c.text1 }, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth()) }
+        savedTick > 0 && showCheck, label = "amount", modifier = Modifier.fillMaxWidth().height(88.dp),
+        transitionSpec = { (scaleIn(Motion.bounce(), 0.4f) + fadeIn(tween(Motion.PRESS))) togetherWith fadeOut(tween(Motion.PRESS)) },
+      ) { check ->
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+          if (check) Box(Modifier.size(64.dp).clip(CircleShape).background(c.brand), contentAlignment = Alignment.Center) {
+            Icon(Lucide.Check, contentDescription = "Saved", tint = c.onBrand, modifier = Modifier.size(32.dp))
+          } else AmountText((if (income) "+₹" else "₹") + amount.ifEmpty { "0" }, if (amount.isEmpty()) c.text3 else c.text1)
+        }
+      }
     Box(Modifier.weight(1f)) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
       if (moving) {
@@ -261,11 +282,32 @@ private fun Keypad(onKey: (String) -> Unit) {
       Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
         row.forEach { k ->
           Box(
-            Modifier.weight(1f).height(48.dp).pressable({ onKey(k) }, haptic = true)
-              .clip(RoundedCornerShape(Radius.control)).background(c.surface),
+            Modifier.weight(1f).height(52.dp).pressable({ onKey(k) }, haptic = true)
+              .clip(CircleShape).background(c.surface),
             contentAlignment = Alignment.Center,
-          ) { Text(if (k == "back") "⌫" else k, style = RupiType.keypad, color = c.text1) }
+          ) {
+            if (k == "back") Icon(Lucide.Delete, contentDescription = "Delete last digit", tint = c.text1, modifier = Modifier.size(24.dp))
+            else Text(k, style = RupiType.keypad, color = c.text1)
+          }
         }
+      }
+    }
+  }
+}
+
+/** The typed amount, one character at a time. A new or changed digit pops in with a small bounce, the rest stay still. */
+@Composable
+private fun AmountText(text: String, color: androidx.compose.ui.graphics.Color) {
+  val still = com.rupibook.app.ui.theme.reducedMotion()
+  Row(Modifier.clearAndSetSemantics { contentDescription = text }) {
+    text.forEachIndexed { i, ch ->
+      key(i, ch) {
+        val pop = remember { androidx.compose.animation.core.Animatable(if (still) 1f else 0.5f) }
+        LaunchedEffect(Unit) { pop.animateTo(1f, Motion.bounce()) }
+        Text(ch.toString(), style = RupiType.entry, color = color, modifier = Modifier.graphicsLayer {
+          scaleX = pop.value; scaleY = pop.value; alpha = pop.value.coerceIn(0f, 1f)
+          translationY = (1f - pop.value) * 24.dp.toPx()
+        })
       }
     }
   }

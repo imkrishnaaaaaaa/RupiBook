@@ -1,5 +1,6 @@
 package com.rupibook.app.ui.screens
 
+import com.rupibook.app.ui.components.Feel
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,15 +58,15 @@ import java.math.BigDecimal
 /** Swipe left to delete, with Undo in the toast. Tap still opens the edit sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExpenseRow(e: ExpenseEntity, data: BookData, onClick: () -> Unit, showDate: Boolean = true, modifier: Modifier = Modifier) {
+fun ExpenseRow(e: ExpenseEntity, data: BookData, onClick: () -> Unit, showDate: Boolean = true, modifier: Modifier = Modifier, tone: androidx.compose.ui.graphics.Color = rupi.bg) {
   val c = rupi
-  val toast = com.rupibook.app.ui.components.LocalToast.current ?: return ExpenseRowBody(e, data, onClick, showDate, modifier)
+  val toast = com.rupibook.app.ui.components.LocalToast.current ?: return ExpenseRowBody(e, data, onClick, showDate, modifier.background(tone))
   val state = androidx.compose.material3.rememberSwipeToDismissBoxState()
   LaunchedEffect(state.currentValue) {
     if (state.currentValue == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) {
       val f = RupiBookApplication.instance.container.finance
       runCatching { f.deleteExpense(e.id) }
-        .onSuccess { toast.show("Deleted ${money(e.amount)}", "Undo" to { f.restoreExpense(e) }) }
+        .onSuccess { toast.show("Deleted ${money(e.amount)}", "Undo" to { f.restoreExpense(e) }, feel = Feel.WARNING) }
         .onFailure { state.reset(); toast.show(it.message ?: "Could not delete") }
     }
   }
@@ -76,7 +77,7 @@ fun ExpenseRow(e: ExpenseEntity, data: BookData, onClick: () -> Unit, showDate: 
         Text("Delete", style = RupiType.bodyStrong, color = c.danger)
       }
     },
-  ) { ExpenseRowBody(e, data, onClick, showDate, Modifier.background(c.bg)) }
+  ) { ExpenseRowBody(e, data, onClick, showDate, Modifier.background(tone)) }
 }
 
 @Composable
@@ -187,7 +188,7 @@ fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, onClose: (
           modifier = Modifier.pressable({
             scope.safeLaunch(toast) {
               f.deleteExpense(e.id)
-              toast.show("Deleted ${money(e.amount)}", "Undo" to { f.restoreExpense(e) })
+              toast.show("Deleted ${money(e.amount)}", "Undo" to { f.restoreExpense(e) }, feel = Feel.WARNING)
               onClose()
             }
           }).clip(RoundedCornerShape(Radius.control)).background(c.dangerTint).padding(horizontal = Space.xl, vertical = 18.dp),
@@ -198,7 +199,7 @@ fun ExpenseSheet(e: ExpenseEntity, data: BookData, toast: ToastState, onClose: (
             val at = whenMs?.let { kotlinx.datetime.Instant.fromEpochMilliseconds(it) } ?: e.spentAt
             if (isMove) f.saveMove(e.id, acct!!, toAcct!!, paise, notes, at)
             else f.saveExpense(e.id, paise, cat, src, mode, notes, whenMs?.let { kotlinx.datetime.Instant.fromEpochMilliseconds(it) } ?: e.spentAt, acct, extraTags = tags, type = e.type)
-            toast.show("Saved changes")
+            toast.show("Saved changes", feel = Feel.SUCCESS)
             onClose()
           }
         })

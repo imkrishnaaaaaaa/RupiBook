@@ -21,10 +21,15 @@ kotlinxDatetime = "0.7.1-0.6.x-compat"
 junit = "4.13.2"
 truth = "1.4.4"
 pdfbox = "2.0.27.0"
+# Haze 1.7.2 is the last one built on Compose 1.10, the version the BOM gives. Newer ones pull Compose up.
+haze = "1.7.2"
+lucide = "2.2.1"
 
 [libraries]
 # Reads the password locked CAS statement PDF on the phone. Apache 2.0.
 pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox" }
+haze = { module = "dev.chrisbanes.haze:haze", version.ref = "haze" }
+lucide = { module = "com.composables:icons-lucide-cmp-android", version.ref = "lucide" }
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
@@ -41,7 +46,6 @@ compose-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview"
 compose-foundation = { module = "androidx.compose.foundation:foundation" }
 compose-animation = { module = "androidx.compose.animation:animation" }
 compose-material3 = { module = "androidx.compose.material3:material3" }
-compose-material-icons-extended = { module = "androidx.compose.material:material-icons-extended" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }

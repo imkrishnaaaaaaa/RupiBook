@@ -1,15 +1,15 @@
 package com.rupibook.app.ui.components
 
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.CalendarDays
+import com.composables.icons.lucide.Clock
+import com.composables.icons.lucide.X
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.shadow
 import androidx.compose.material3.AlertDialog
@@ -74,16 +74,16 @@ fun WhenPicker(ms: Long?, onPick: (Long?) -> Unit, modifier: Modifier = Modifier
       .padding(start = Space.md, end = if (ms == null) Space.md else Space.xs, top = Space.sm, bottom = Space.sm),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(Icons.Rounded.Schedule, contentDescription = "Change date and time", tint = c.brand, modifier = Modifier.size(18.dp))
+    Icon(Lucide.Clock, contentDescription = "Change date and time", tint = c.brand, modifier = Modifier.size(18.dp))
     Text(if (ms == null) "Now" else whenLabel(ms), style = RupiType.caption, color = c.text1, modifier = Modifier.padding(start = Space.xs))
-    if (ms != null) Icon(Icons.Rounded.Close, contentDescription = "Back to now", tint = c.text3,
+    if (ms != null) Icon(Lucide.X, contentDescription = "Back to now", tint = c.text3,
       modifier = Modifier.padding(start = Space.xs).size(40.dp).clip(CircleShape).pressable({ onPick(null) }).padding(11.dp))
   } else Row(
     modifier.padding(horizontal = Space.lg).fillMaxWidth().pressable({ step = 1 }).clip(RoundedCornerShape(Radius.control))
       .background(c.surface).padding(horizontal = Space.lg, vertical = Space.md),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = c.brand, modifier = Modifier.size(20.dp))
+    Icon(Lucide.CalendarDays, contentDescription = null, tint = c.brand, modifier = Modifier.size(20.dp))
     Text(if (ms == null) "Now" else whenLabel(ms), style = RupiType.bodyStrong, color = c.text1, modifier = Modifier.weight(1f).padding(start = Space.md))
     if (ms != null) Text("Reset", style = RupiType.caption, color = c.brand, modifier = Modifier.pressable({ onPick(null) }).padding(Space.xs))
   }

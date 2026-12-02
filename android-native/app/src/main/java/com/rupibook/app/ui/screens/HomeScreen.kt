@@ -1,5 +1,10 @@
 package com.rupibook.app.ui.screens
 
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Search
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.TriangleAlert
+import com.composables.icons.lucide.Wallet
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -19,10 +24,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,14 +40,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import com.rupibook.app.data.local.entity.ExpenseEntity
-import com.rupibook.app.ui.components.CountUpMoney
 import com.rupibook.app.ui.components.EmptyNote
-import com.rupibook.app.ui.components.ProgressRing
 import com.rupibook.app.ui.components.RCard
 import com.rupibook.app.ui.components.SectionTitle
 import com.rupibook.app.ui.components.money
@@ -95,42 +98,18 @@ private class MonthStats(data: BookData) {
 }
 
 @Composable
-fun StatsScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onSearch: () -> Unit, contentPadding: PaddingValues) {
+fun StatsScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onSearch: () -> Unit, onAdd: () -> Unit, onMoney: () -> Unit, contentPadding: PaddingValues) {
   val c = rupi
   val s = remember(data) { MonthStats(data) }
   val inOut = remember(data) { com.rupibook.app.finance.InOut.months(data.expenses, YearMonth.now(zone), 6, zone) }
   LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
-    item { SearchPill(onSearch) }
     // Until the phone database answers, any number here would be a guess, so show placeholders.
     if (!data.loaded) {
       item { com.rupibook.app.ui.components.Skeleton(250.dp, Modifier.padding(horizontal = Space.lg)) }
       item { com.rupibook.app.ui.components.Skeleton(200.dp, Modifier.padding(start = Space.lg, end = Space.lg, top = Space.xl)) }
       return@LazyColumn
     }
-    item {
-      RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-          val budget = data.overallBudget
-          ProgressRing(if (budget != null && budget > 0) s.spent.toFloat() / budget else 0f, 116.dp) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-              Text(if (budget != null && budget > 0) "${(s.spent * 100 / budget)}%" else "No limit", style = RupiType.title, color = c.text1)
-              Text("of budget", style = RupiType.caption, color = c.text3)
-            }
-          }
-          Column(Modifier.padding(start = Space.xl)) {
-            Text(s.now.month.getDisplayName(TextStyle.FULL, Locale.getDefault()), style = RupiType.caption, color = c.text2)
-            CountUpMoney(s.spent, RupiType.hero)
-            val left = data.overallBudget?.let { it - s.spent }
-            Text(
-              when { left == null -> "Today ${money(s.today)}"; left >= 0 -> "${money(left)} left"; else -> "${money(-left)} over" },
-              style = RupiType.caption, color = if (left != null && left < 0) c.danger else c.text2,
-            )
-          }
-        }
-        Spacer(Modifier.height(Space.lg))
-        DailyBars(s.daily)
-      }
-    }
+    item { HeroCard(s, data.overallBudget, onAdd, onSearch, onMoney) }
     // Shown only once some income exists, so people who track spending alone see no empty card.
     if (inOut.any { it.inPaise > 0 }) {
       item { SectionTitle("Money in and out", Modifier.padding(top = Space.lg)) }
@@ -138,8 +117,10 @@ fun StatsScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onSearch: () ->
       val bySource = data.income.filter { YearMonth.from(it.spentAt.localDate()) == ym }
         .groupBy { data.category(it.categoryId)?.name ?: "Other" }.map { (n, v) -> n to v.sumOf { it.amount } }.sortedByDescending { it.second }
       item { RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth()) { InOutCard(inOut, bySource) } }
-      items(data.income.filter { YearMonth.from(it.spentAt.localDate()) == ym }, key = { "in-" + it.id }) {
-        ExpenseRow(it, data, { onOpen(it) }, modifier = Modifier.animateItem())
+      val incomeRows = data.income.filter { YearMonth.from(it.spentAt.localDate()) == ym }
+      item { Spacer(Modifier.height(Space.md)) }
+      itemsIndexed(incomeRows, key = { _, e -> "in-" + e.id }) { i, e ->
+        ExpenseRow(e, data, { onOpen(e) }, modifier = Modifier.animateItem().grouped(i, incomeRows.size), tone = c.surface)
       }
     }
     if (data.spending.isEmpty()) {
@@ -187,21 +168,11 @@ fun StatsScreen(data: BookData, onOpen: (ExpenseEntity) -> Unit, onSearch: () ->
           Text(money(list.sumOf { it.amount }), style = RupiType.caption, color = c.text2)
         }
       }
-      items(list, key = { it.id }) { ExpenseRow(it, data, { onOpen(it) }, showDate = false, modifier = Modifier.animateItem()) }
+      item(key = "gap-$day") { Spacer(Modifier.height(Space.sm)) }
+      itemsIndexed(list, key = { _, e -> e.id }) { i, e ->
+        ExpenseRow(e, data, { onOpen(e) }, showDate = false, modifier = Modifier.animateItem().grouped(i, list.size), tone = c.surface)
+      }
     }
-  }
-}
-
-@Composable
-private fun SearchPill(onClick: () -> Unit) {
-  val c = rupi
-  Row(
-    Modifier.padding(start = Space.lg, end = Space.lg, bottom = Space.md).fillMaxWidth().pressable(onClick)
-      .clip(CircleShape).background(c.surface).padding(horizontal = Space.lg, vertical = Space.md),
-    verticalAlignment = Alignment.CenterVertically,
-  ) {
-    Icon(Icons.Rounded.Search, contentDescription = null, tint = c.text2, modifier = Modifier.size(20.dp))
-    Text("Search notes, places, tags", style = RupiType.body, color = c.text3, modifier = Modifier.padding(start = Space.md))
   }
 }
 
@@ -236,6 +207,12 @@ private fun PaceCard(s: MonthStats, budget: Long?) {
       val shown = (last * anim.value).toInt().coerceAtLeast(1)
       val p = Path().apply { moveTo(0f, h); s.cumulative.take(shown).forEachIndexed { i, v -> lineTo(x(i + 1), y(v).toFloat()) } }
       drawPath(p, c.brand, style = Stroke(6f, cap = StrokeCap.Round))
+      // Today's dot pops once the line reaches it.
+      val k = com.rupibook.app.ui.components.popScale(anim.value, 0.9f, 0.1f)
+      if (k > 0f) {
+        val o = Offset(x(last), y(s.cumulative.last()).toFloat())
+        drawCircle(c.bg, 9.dp.toPx() * k, o); drawCircle(c.brand, 6.dp.toPx() * k, o)
+      }
     }
   }
   Row(Modifier.padding(top = Space.sm)) {
@@ -286,8 +263,7 @@ private fun GrowBar(fraction: Float, over: Boolean) {
 }
 
 @Composable
-private fun DailyBars(days: List<Long>) {
-  val c = rupi
+private fun DailyBars(days: List<Long>, color: Color = rupi.brand) {
   val max = (days.maxOrNull() ?: 0L).coerceAtLeast(1)
   val anim = remember { Animatable(0f) }
   LaunchedEffect(days) { anim.animateTo(1f, tween(Motion.PAGE + 300, easing = Motion.EaseOut)) }
@@ -298,7 +274,7 @@ private fun DailyBars(days: List<Long>) {
       val h = (v.toFloat() / max) * size.height * anim.value
       val isToday = i == days.lastIndex
       drawRoundRect(
-        if (isToday) c.brand else c.brand.copy(alpha = 0.35f),
+        if (isToday) color else color.copy(alpha = 0.35f),
         Offset(i * w + w * 0.2f, size.height - h.coerceAtLeast(2f)), Size(w * 0.6f, h.coerceAtLeast(2f)), CornerRadius(w * 0.3f),
       )
     }
@@ -338,11 +314,13 @@ private fun InOutCard(months: List<com.rupibook.app.finance.MonthInOut>, bySourc
   // Two bars a month: money in in the brand colour, money out in grey.
   val max = months.maxOf { maxOf(it.inPaise, it.outPaise) }.coerceAtLeast(1)
   Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
-    months.forEach { mo ->
+    months.forEachIndexed { i, mo ->
+      val grow = remember { Animatable(0f) }
+      LaunchedEffect(mo) { kotlinx.coroutines.delay(i * 60L); grow.animateTo(1f, Motion.bounce()) }
       Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
         Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
           listOf(mo.inPaise to c.brand, mo.outPaise to c.surface3).forEach { (v, col) ->
-            Box(Modifier.width(10.dp).height((90f * v / max).coerceAtLeast(2f).dp).clip(RoundedCornerShape(Radius.control / 2)).background(col))
+            Box(Modifier.width(10.dp).height((90f * v / max * grow.value).coerceAtLeast(2f).dp).clip(RoundedCornerShape(Radius.control / 2)).background(col))
           }
         }
         Text(mo.month.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()), style = RupiType.caption, color = c.text3, modifier = Modifier.padding(top = Space.sm))
@@ -359,13 +337,81 @@ private fun TrendBars(bars: List<Pair<String, Long>>, highlightMax: Boolean = fa
   Row(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
     bars.forEachIndexed { i, (label, v) ->
       Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+        val target = v.toFloat() / max
         val anim = remember { Animatable(0f) }
-        LaunchedEffect(v) { anim.animateTo(v.toFloat() / max, tween(Motion.PAGE + 300 + i * 40, easing = Motion.EaseOut)) }
-        Text(short(v), style = RupiType.caption, color = if (i == hi) c.text1 else c.text3, modifier = Modifier.padding(bottom = Space.xs))
+        // Bars rise one after another with a small bounce. The value shows once its bar has landed.
+        LaunchedEffect(v) { kotlinx.coroutines.delay(i * 60L); anim.animateTo(target, Motion.bounce()) }
+        val landed = if (target <= 0f) 1f else ((anim.value / target - 0.7f) / 0.3f).coerceIn(0f, 1f)
+        Text(short(v), style = RupiType.caption, color = if (i == hi) c.text1 else c.text3, modifier = Modifier.padding(bottom = Space.xs).graphicsLayer { alpha = landed })
         Box(Modifier.width(22.dp).height((90 * anim.value).coerceAtLeast(2f).dp).clip(RoundedCornerShape(Radius.control / 2))
           .background(if (i == hi) c.brand else c.surface3))
         Text(label, style = RupiType.caption, color = c.text3, modifier = Modifier.padding(top = Space.sm))
       }
     }
+  }
+}
+
+/** Rows of one list sit on one grey card: the first row rounds the top, the last rounds the bottom. */
+fun Modifier.grouped(i: Int, n: Int): Modifier {
+  val r = Radius.card
+  return padding(horizontal = Space.lg).clip(RoundedCornerShape(topStart = if (i == 0) r else 0.dp, topEnd = if (i == 0) r else 0.dp,
+    bottomStart = if (i == n - 1) r else 0.dp, bottomEnd = if (i == n - 1) r else 0.dp))
+}
+
+/**
+ * The month at a glance on a black card, like a bank card: spend, what is left, the daily bars and the main actions.
+ * It stays black in dark mode too (a lifted grey), so it never turns into a bright white slab at night.
+ */
+@Composable
+private fun HeroCard(s: MonthStats, budget: Long?, onAdd: () -> Unit, onSearch: () -> Unit, onMoney: () -> Unit) {
+  val c = rupi
+  val bg = if (c.isDark) c.surface2 else Color(0xFF0A0A0A)
+  val ink = Color(0xFFF5F5F7)
+  val soft = ink.copy(alpha = 0.72f)
+  val left = budget?.let { it - s.spent }
+  Column(Modifier.padding(horizontal = Space.lg).fillMaxWidth().clip(RoundedCornerShape(Radius.card)).background(bg).padding(Space.xl)) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text("Spent in " + s.now.month.getDisplayName(TextStyle.FULL, Locale.getDefault()), style = RupiType.caption, color = soft, modifier = Modifier.weight(1f))
+      if (budget != null && budget > 0) Text("${s.spent * 100 / budget}% of budget", style = RupiType.caption, color = soft)
+    }
+    com.rupibook.app.ui.components.RollingMoney(s.spent, RupiType.hero, Modifier.padding(top = Space.xs), color = ink)
+    if (budget != null && budget > 0) {
+      val over = left != null && left < 0
+      Row(Modifier.padding(top = Space.xs), verticalAlignment = Alignment.CenterVertically) {
+        // Over budget is bold with an icon, not red, so the card stays black and white.
+        if (over) Icon(Lucide.TriangleAlert, contentDescription = null, tint = ink, modifier = Modifier.padding(end = Space.xs).size(14.dp))
+        Text(if (over) "${money(-left!!)} over budget" else "${money(left ?: 0)} left of ${money(budget)}",
+          style = if (over) RupiType.bodyStrong else RupiType.caption, color = if (over) ink else soft)
+      }
+      HeroBar(s.spent.toFloat() / budget, ink)
+    } else Text("Today ${money(s.today)}", style = RupiType.caption, color = soft, modifier = Modifier.padding(top = Space.xs))
+    Spacer(Modifier.height(Space.lg))
+    DailyBars(s.daily, ink)
+    Spacer(Modifier.height(Space.xl))
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+      HeroAction(Lucide.Plus, "Add", ink, bg, onAdd)
+      HeroAction(Lucide.Search, "Search", ink, bg, onSearch)
+      HeroAction(Lucide.Wallet, "Money", ink, bg, onMoney)
+    }
+  }
+}
+
+@Composable
+private fun HeroBar(fraction: Float, ink: Color) {
+  val anim = remember { Animatable(0f) }
+  LaunchedEffect(fraction) { anim.animateTo(fraction.coerceIn(0f, 1f), tween(Motion.PAGE + 300, easing = Motion.EaseOut)) }
+  Box(Modifier.padding(top = Space.md).fillMaxWidth().height(6.dp).clip(CircleShape).background(ink.copy(alpha = 0.18f))) {
+    Box(Modifier.fillMaxHeight().fillMaxWidth(anim.value).clip(CircleShape).background(ink))
+  }
+}
+
+/** A round white button with its name under it, like the quick actions on a bank card. */
+@Composable
+private fun HeroAction(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, ink: Color, bg: Color, onClick: () -> Unit) {
+  Column(Modifier.pressable(onClick).padding(Space.xs), horizontalAlignment = Alignment.CenterHorizontally) {
+    Box(Modifier.size(52.dp).clip(CircleShape).background(ink), contentAlignment = Alignment.Center) {
+      Icon(icon, contentDescription = null, tint = bg, modifier = Modifier.size(22.dp))
+    }
+    Text(label, style = RupiType.caption, color = ink, modifier = Modifier.padding(top = Space.sm))
   }
 }

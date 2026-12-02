@@ -1,5 +1,11 @@
 package com.rupibook.app.ui.screens
 
+import com.rupibook.app.ui.components.Feel
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.CheckCheck
+import com.composables.icons.lucide.X
+import com.composables.icons.lucide.Bell
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DoneAll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,28 +52,28 @@ fun InboxScreen(toast: ToastState, onBack: () -> Unit) {
   val scope = rememberCoroutineScope()
   Column(Modifier.fillMaxSize().background(c.bg).statusBarsPadding()) {
     BackBar("Notifications", onBack) {
-      if (notes.any { it.readAt == null }) IconButton(Icons.Rounded.DoneAll, "Mark all read", { scope.launch { money.readAll() } }, tint = c.brand)
+      if (notes.any { it.readAt == null }) IconButton(Lucide.CheckCheck, "Mark all read", { scope.launch { money.readAll() } }, tint = c.brand)
     }
     if (loaded == null) Box(Modifier.fillMaxWidth().padding(Space.xxl), contentAlignment = Alignment.Center) { com.rupibook.app.ui.components.Spinner() }
-    else if (notes.isEmpty()) EmptyNote("All clear", "Budget alerts and credit score reminders show up here.")
+    else if (notes.isEmpty()) EmptyNote("All clear", "Budget alerts and credit score reminders show up here.", icon = Lucide.Bell)
     LazyColumn(contentPadding = PaddingValues(bottom = Space.xxl)) {
-      items(notes, key = { it.id }) { n ->
+      itemsIndexed(notes, key = { _, n -> n.id }) { i, n ->
         val unread = n.readAt == null
         Row(
-          Modifier.animateItem().fillMaxWidth().pressable({ if (unread) scope.launch { money.markRead(n) } })
-            .background(if (unread) c.brandTint else c.bg).padding(start = Space.lg, top = Space.md, bottom = Space.md),
+          Modifier.animateItem().fillMaxWidth().grouped(i, notes.size).pressable({ if (unread) scope.launch { money.markRead(n) } })
+            .background(c.surface).padding(start = Space.lg, top = Space.md, bottom = Space.md),
           verticalAlignment = Alignment.Top,
         ) {
-          Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(if (unread) c.brand else c.bg))
+          Box(Modifier.padding(top = 6.dp).size(8.dp).clip(CircleShape).background(if (unread) c.brand else c.surface))
           Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
-            Text(n.title, style = RupiType.bodyStrong, color = c.text1)
+            Text(n.title, style = if (unread) RupiType.bodyStrong else RupiType.body, color = c.text1)
             if (n.body.isNotBlank()) Text(n.body, style = RupiType.body, color = c.text2)
             Text(whenLabel(n.createdAt.toEpochMilliseconds()), style = RupiType.caption, color = c.text3, modifier = Modifier.padding(top = Space.xs))
           }
-          IconButton(Icons.Rounded.Close, "Delete", {
+          IconButton(Lucide.X, "Delete", {
             scope.launch {
               money.deleteNote(n)
-              toast.show("Deleted", "Undo" to { money.restoreNote(n) })
+              toast.show("Deleted", "Undo" to { money.restoreNote(n) }, feel = Feel.WARNING)
             }
           }, tint = c.text3)
         }

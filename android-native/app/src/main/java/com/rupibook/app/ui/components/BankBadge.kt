@@ -42,6 +42,12 @@ private val BRANDS: List<Triple<List<String>, Long, String>> = listOf(
   Triple(listOf("onecard"), 0xFF111111, "1C"),
 )
 
+/** The bank's brand colour for an account, or null when the name matches no known bank. */
+fun bankColor(name: String, bankName: String?): Color? {
+  val hay = "${bankName ?: ""} $name".lowercase()
+  return BRANDS.firstOrNull { (keys, _, _) -> keys.any { hay.contains(it) } }?.let { Color(it.second) }
+}
+
 /** Round badge for an account: the bank's colour and letters, or the account's first letters in the app colour. */
 @Composable
 fun BankBadge(name: String, bankName: String?, size: Dp = 40.dp, modifier: Modifier = Modifier) {

@@ -58,3 +58,7 @@ backups/*.sql
 master
 .DS_Store
 *.zip
+
+# Owner's design notes and screenshots of other apps, kept on this machine only
+ui-designs.md
+app-design-*.jpg

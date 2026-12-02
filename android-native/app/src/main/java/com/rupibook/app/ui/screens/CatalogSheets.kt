@@ -1,5 +1,8 @@
 package com.rupibook.app.ui.screens
 
+import com.composables.icons.lucide.Lucide
+import com.composables.icons.lucide.Plus
+import com.composables.icons.lucide.X
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -8,9 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -91,7 +91,7 @@ fun CategoriesSheet(data: BookData, toast: ToastState, onClose: () -> Unit) {
     val catProblem = Catalog.nameProblem(newCat, catNames)
     Row(Modifier.padding(start = Space.lg, end = Space.sm, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
       InputBox(newCat, { newCat = it }, if (kind == "income") "New source, like Bonus" else "New category, like Travel", Modifier.weight(1f))
-      IconButton(Icons.Rounded.Add, "Add category", {
+      IconButton(Lucide.Plus, "Add category", {
         if (catProblem == null) { val n = newCat.trim(); val k = kind; busy.run("Added $n") { f.addCatalog("categories", n, kind = k); newCat = "" } }
       }, tint = if (catProblem == null) c.brand else c.text3)
     }
@@ -114,7 +114,7 @@ fun CategoriesSheet(data: BookData, toast: ToastState, onClose: () -> Unit) {
         fun add(name: String) = busy.run("Added $name") { f.addCatalog("sources", name, cat.id); newSub = "" }
         Row(Modifier.padding(start = Space.lg, end = Space.sm, top = Space.sm), verticalAlignment = Alignment.CenterVertically) {
           InputBox(newSub, { newSub = it }, "New subcategory in ${cat.name}", Modifier.weight(1f))
-          IconButton(Icons.Rounded.Add, "Add subcategory", { if (subProblem == null) add(newSub.trim()) },
+          IconButton(Lucide.Plus, "Add subcategory", { if (subProblem == null) add(newSub.trim()) },
             tint = if (subProblem == null) c.brand else c.text3)
         }
         if (newSub.isNotBlank() && subProblem != null) Problem(subProblem)
@@ -190,7 +190,7 @@ fun MethodsSheet(data: BookData, toast: ToastState, onClose: () -> Unit) {
       older.forEach { m ->
         Row(Modifier.fillMaxWidth().padding(start = Space.lg), verticalAlignment = Alignment.CenterVertically) {
           Text(m.name, style = RupiType.body, color = c.text1, modifier = Modifier.weight(1f))
-          IconButton(Icons.Rounded.Close, "Remove ${m.name}", { deleting = Target("payment_modes", m.id, m.name) }, tint = c.text3)
+          IconButton(Lucide.X, "Remove ${m.name}", { deleting = Target("payment_modes", m.id, m.name) }, tint = c.text3)
         }
       }
     }
