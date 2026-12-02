@@ -26,10 +26,11 @@ import com.rupibook.app.data.local.entity.*
     CreditScoreEntity::class,
     SettingEntity::class,
     com.rupibook.app.data.local.entity.HoldingEntity::class,
+    com.rupibook.app.data.local.entity.HoldingTxnEntity::class,
   ],
-  version = 5,
+  version = 6,
   exportSchema = true,
-  autoMigrations = [androidx.room.AutoMigration(from = 2, to = 3), androidx.room.AutoMigration(from = 3, to = 4), androidx.room.AutoMigration(from = 4, to = 5)],
+  autoMigrations = [androidx.room.AutoMigration(from = 2, to = 3), androidx.room.AutoMigration(from = 3, to = 4), androidx.room.AutoMigration(from = 4, to = 5), androidx.room.AutoMigration(from = 5, to = 6)],
 )
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {

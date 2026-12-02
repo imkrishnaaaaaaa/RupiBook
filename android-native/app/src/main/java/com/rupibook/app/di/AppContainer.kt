@@ -18,5 +18,6 @@ class AppContainer(private val context: Context) {
   val sessionStore by lazy { SessionStore(context) }
   val supabase by lazy { Supabase(sessionStore) }
   val money by lazy { MoneyStore(localDatabase, supabase, sessionStore, Notifier(context)) }
+  val nav by lazy { com.rupibook.app.data.NavStore(context) }
   val finance by lazy { FinanceRepository(localDatabase, supabase, sessionStore, scope, money) }
 }

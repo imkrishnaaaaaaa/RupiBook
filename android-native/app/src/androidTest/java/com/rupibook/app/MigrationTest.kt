@@ -58,4 +58,15 @@ class MigrationTest {
       db.query("SELECT COUNT(*) FROM holdings").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
     }
   }
+
+  @Test fun migrate5To6KeepsRows() {
+    helper.createDatabase(name, 5).use { db ->
+      db.execSQL("INSERT INTO books (id, user_id, name, created_at, updated_at, sync_status) VALUES ('b1', 'u1', 'Personal', 0, 0, 'SYNCED')")
+      db.execSQL("INSERT INTO holdings (id, book_id, type, name, status, terms, notes, created_at, updated_at, sync_status) VALUES ('h1', 'b1', 'fd', 'HDFC FD', 'active', '{}', '', 0, 0, 'PENDING')")
+    }
+    helper.runMigrationsAndValidate(name, 6, true).use { db ->
+      db.query("SELECT name, sync_status FROM holdings").use { c -> c.moveToFirst(); assertEquals("HDFC FD", c.getString(0)); assertEquals("PENDING", c.getString(1)) }
+      db.query("SELECT COUNT(*) FROM holding_transactions").use { c -> c.moveToFirst(); assertEquals(0, c.getInt(0)) }
+    }
+  }
 }

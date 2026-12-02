@@ -5,9 +5,9 @@ Last updated 2026-12-02.
 
 ## Where things stand
 
-- Branch `feat/native-android`. Last pushed commit `5a1b911`. The next commit (written by the owner from the staged files) holds everything listed in "What landed" below.
+- Branch `feat/native-android`. Last pushed commit `989655e`. The next commit (written by the owner from the staged files) holds investments part 2, card benefits and CAS import, see "What landed" below.
 - App: native Android in `android-native/` (Kotlin, Compose). Web PWA in `app/`. Data in Supabase, project ref `isqvbtclykhixguxtlkd`.
-- Progress bar in `PRD_PLAN.md`: 47% of the planned app.
+- Progress bar in `PRD_PLAN.md`: 49% of the planned app.
 - Live database: migrations 001 to 003 are applied. Migration `supabase/migrations/004_income_moves_balances.sql` is written but NOT applied. The owner runs it. Until then income, moves and "Set balance" only work in demo mode.
 
 ## Owner rules for every agent
@@ -81,18 +81,19 @@ All from `android-native/`:
 
 ```
 ./gradlew :app:assembleDebug            # debug APK in app/build/outputs/apk/debug/
-./gradlew :app:testDebugUnitTest        # 61 JVM tests, about 30 s
-./gradlew :app:connectedDebugAndroidTest  # 13 emulator tests, needs a running emulator
+./gradlew :app:testDebugUnitTest        # 91 JVM tests, about 30 s
+./gradlew :app:connectedDebugAndroidTest  # 19 emulator tests, needs a running emulator
 ```
 
 - `connectedDebugAndroidTest` uninstalls the app when it finishes. Install again before manual checks.
+- After a version bump, the first emulator run fails `migrateNToN+1` with "Missing file N+1.json", because the schema file is written after the test files are packed. Run it again.
 - Count results from the XML files, not the console: `app/build/test-results/testDebugUnitTest/*.xml` and `app/build/outputs/androidTest-results/connected/debug/`.
-- Emulator tests: `MigrationTest` (Room 2 to 5 keep rows), `PruneTest`, `SyncTest` (real sync code against an in-memory fake Supabase built on the Ktor mock engine), `BackupTest`.
+- Emulator tests: `MigrationTest` (Room 2 to 6 keep rows), `PruneTest`, `SyncTest` (real sync code against an in-memory fake Supabase built on the Ktor mock engine), `BackupTest`, `CasReaderTest` (builds a password locked PDF on the device, so no real statement is needed).
 - `SyncTest` passes a cancelled scope to the repository, so background syncs never race the test. Keep that when adding tests.
 
 ## Room database rules
 
-- Current version 5. AutoMigrations 2 to 3, 3 to 4, 4 to 5. Schemas in `android-native/app/schemas/com.rupibook.app.data.local.AppDatabase/`.
+- Current version 6. AutoMigrations 2 to 3, 3 to 4, 4 to 5, 5 to 6. Schemas in `android-native/app/schemas/com.rupibook.app.data.local.AppDatabase/`.
 - When you change an entity, bump the version and add the AutoMigration in the same change, before any build. A build in between rewrites the old schema JSON and makes the migration test pass falsely. Check `git diff` on the old schema file after building, it must be empty.
 - Add a `migrateNToN+1KeepsRows` test each time.
 
@@ -105,11 +106,26 @@ All from `android-native/`:
 - Demo mode (debug builds only): on the login screen tap the "RupiBook" title. Demo never talks to the server, so it can not prove sync. Use `SyncTest` for that.
 - Reset app data: `adb shell pm clear com.rupibook.native`.
 - Screen 1080x2400. Bottom tabs at about y=2265: Home x=200, Add x=540, Money x=880. Bell (894,206), avatar for Settings (995,212).
+- An Undo toast lasts 5 s. Tap Undo in the same shell command as the action. A later command is usually too late.
+- `uiautomator dump` hangs while a text box has focus (the blinking cursor). Take a screenshot instead (`adb exec-out screencap -p`).
+- The first word typed by `input text` right after focusing a box sometimes loses letters. Sleep 1 s after the tap.
 - Quirks: fast `input swipe` (300 ms) is often dropped, use 1200 ms. Taps can fall through dialogs. uiautomator does not list placeholder text inside input boxes. A toast closes in a few seconds, so tap Undo right after the action. Extra Back presses leave the app.
+- A failed `uiautomator dump` leaves the last `/sdcard/ui.xml` in place, so a script that reads it shows an old screen. Delete it before each dump.
+- To try CAS import: build a made-up, password locked PDF on the Mac, `adb push` it to `/sdcard/Download/`, then pick it from Downloads in the picker. A replaced file can vanish from the picker's Recent list. Delete the test PDFs after.
 - Large text check: `adb shell settings put system font_scale 2.0`, and set it back to `1.0` after.
 - The emulator is slow on its own (Android Settings also drops frames). Judge smoothness on a real phone only.
 
-## What landed in this commit (2026-12-01 and 2026-12-02)
+## What landed in the next commit (investments part 2, 2026-12-02)
+
+- "Mark as received" on payout rows, with Undo, saved in `holding_transactions` (Room version 6, syncs with the live table from 003).
+- Fund prices from AMFI's daily `NAVAll.txt` (`data/NavStore.kt`, `finance/Nav.kt`). Fund search and "Units held" on the fund form.
+- Gain and yearly return (XIRR) for funds, on the card and in the sheet.
+- Plan: `docs/superpowers/plans/2026-12-02-investments-part-2.md`. PRD 13.8 has the details.
+- AMFI changed `NAVAll.txt` to 8 parts per line (plan and option before the NAV) by 2026-12-02. `finance/Nav.kt` reads NAV and date from the end, so both layouts work. The address redirects to `portal.amfiindia.com`.
+- Card benefits (PRD 13.23.1): a benefits sheet per credit card, lines on each card in Money, a best card tip on Add, card numbers kept to the last 4 digits. Stored in `book_settings` as `card:<account id>`. Plan: `docs/superpowers/plans/2026-12-02-card-benefits.md`.
+- CAS import (PRD 13.8): "Import funds from a CAS statement" on the Investments card. `data/CasReader.kt` (pdfbox-android, new dependency), `finance/Cas.kt`, `CasImportSheet` in `ui/screens/InvestScreens.kt`. The password and PDF are never saved. Never commit a real CAS, it holds the PAN.
+
+## What landed in commit 989655e (2026-12-01 and 2026-12-02)
 
 - Categories, subcategories and payment methods screens (PRD 13.22).
 - Income: Add has Expense, Income and Move. Home shows money in and out.
@@ -124,12 +140,13 @@ All from `android-native/`:
 
 ## Not verified yet (check these first)
 
-1. Investments screens on the emulator: add an FD (1,00,000 at 7.5%, quarterly payout), edit, delete with Undo, Discard prompt. The code builds and the math and sync tests pass, but no one has opened the screen.
+1. Investments and card benefits were checked on the emulator in demo mode on 2026-12-02 (FD with mark as received and Undo, delete with Undo keeps payouts, fund search with the live AMFI file, offline restart, card benefits sheet, lounge tap, best card tip). Still open: both against the real server, and on the owner's phone.
 2. Sync fixes against the real server, after the owner applies 004.
 3. Undo after a swipe delete, tapped on a device. The same restore function works from the edit sheet.
 4. Fast swipe on a real phone. The pager (tab swipe) and row swipe share the left swipe. Material guidance says bottom tabs should not swipe. Ask the owner whether to turn tab swiping off.
 5. Backup on Android 8 and 9 (writes to the app's own folder there, which uninstall deletes).
 6. 120 Hz and animation feel on the owner's phone.
+7. CAS import with a real CAMS or KFintech detailed statement. Only made-up PDFs were tried. Also PDF reading in a release build (R8 build passed, not run).
 
 ## Known small gaps (deferred)
 
@@ -138,15 +155,14 @@ All from `android-native/`:
 - Tags picked before switching to Move come back in Expense. Income starts on the last spending account.
 - Deleting an account leaves its moves showing "Account to Cash in hand".
 - Review items R11 to R18 in `docs/android-review.md` (minor).
-- Holdings: no `holding_transactions`, NAV fetch, XIRR on screen, SMS rules or "Mark as received". `account_id` is not sent yet.
+- Holdings: no SMS rules. The received amount is the projected one and can not be edited yet (TDS cuts it). `account_id`, `units` and `price` on transactions are not sent yet.
 - `docs/android-review.md` was being edited by another session. It does not yet mark R1 to R10 as fixed.
 
 ## Next work items, in order
 
 1. Check the "Not verified" list above on the emulator.
-2. Investments, part 2: "Mark as received" (`holding_transactions`), XIRR, fund NAV from AMFI.
-3. Premium animations design pass with the owner, judged on the owner's phone.
-4. SMS capture helper app (M5, needs the owner's phone).
-5. Cards and benefits (in Money), Khata, QR pay, Ask AI, loans, insurance, goals (PRD 13.23).
+2. Premium animations design pass with the owner, judged on the owner's phone.
+3. SMS capture helper app (M5, needs the owner's phone).
+4. Khata, QR pay, Ask AI, loans, insurance, goals (PRD 13.23).
 
 Owner steps (they may skip for now): run the categories cleanup SQL, run migration 004 (test run, then real run, regenerate both files from `supabase/migrations/004_income_moves_balances.sql` if the scratch copies are gone), commit and push, Play Protect message, 4 signing secrets, logo.

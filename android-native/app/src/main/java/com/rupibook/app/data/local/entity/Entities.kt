@@ -409,3 +409,29 @@ data class HoldingEntity(
   @ColumnInfo(name = "deleted_at") val deletedAt: Instant? = null,
   @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.PENDING,
 )
+
+/**
+ * A payout that really arrived, same as holding_transactions in migration 003.
+ * occurred_on is a plain yyyy-MM-dd date, like the server's DATE column. amount is in paise.
+ */
+@Entity(
+  tableName = "holding_transactions",
+  indices = [Index("book_id"), Index("holding_id")],
+  foreignKeys = [
+    ForeignKey(entity = BookEntity::class, parentColumns = ["id"], childColumns = ["book_id"], onDelete = ForeignKey.CASCADE),
+    ForeignKey(entity = HoldingEntity::class, parentColumns = ["id"], childColumns = ["holding_id"], onDelete = ForeignKey.CASCADE),
+  ],
+)
+data class HoldingTxnEntity(
+  @PrimaryKey val id: UUID,
+  @ColumnInfo(name = "book_id") val bookId: UUID,
+  @ColumnInfo(name = "holding_id") val holdingId: UUID,
+  val type: String,
+  @ColumnInfo(name = "occurred_on") val occurredOn: String,
+  val amount: Long,
+  val note: String = "",
+  @ColumnInfo(name = "created_at") val createdAt: Instant,
+  @ColumnInfo(name = "updated_at") val updatedAt: Instant,
+  @ColumnInfo(name = "deleted_at") val deletedAt: Instant? = null,
+  @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.PENDING,
+)

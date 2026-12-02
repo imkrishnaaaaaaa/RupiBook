@@ -136,7 +136,14 @@ fun MoneyScreen(
   val holdings by holdingsFlow.collectAsStateWithLifecycle(emptyList())
   var holdingFor by remember { mutableStateOf<Pair<com.rupibook.app.data.local.entity.HoldingEntity?, Unit>?>(null) }
   holdingFor?.let { (h, _) -> HoldingSheet(h, toast) { holdingFor = null } }
+  var casUri by remember { mutableStateOf<android.net.Uri?>(null) }
+  casUri?.let { u -> androidx.compose.runtime.key(u) { CasImportSheet(u, holdings, toast) { casUri = null } } }
+  val pickCas = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { casUri = it }
   balanceFor?.let { a -> BalanceDialog(a, data, toast) { balanceFor = null } }
+  fun benefitsOf(a: AccountEntity) = com.rupibook.app.finance.Cards.parse(settings.firstOrNull { it.key == com.rupibook.app.finance.Cards.key(a.id) }?.value)
+  var benefitsFor by remember { mutableStateOf<AccountEntity?>(null) }
+  // Keyed on the card, so opening another card never shows the last card's draft.
+  benefitsFor?.let { a -> androidx.compose.runtime.key(a.id) { CardBenefitsSheet(a, benefitsOf(a), toast) { benefitsFor = null } } }
   if (addingCash) NewCashDialog(toast) { addingCash = false }
 
   LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
@@ -225,6 +232,10 @@ fun MoneyScreen(
               ).joinToString(", "),
               style = RupiType.caption, color = c.text3, modifier = Modifier.padding(top = Space.xs),
             )
+            val b = benefitsOf(card)
+            val yearStart = com.rupibook.app.finance.Cards.yearStart(b.renewalMonth, today)
+            val yearSpend = data.spending.filter { it.accountId == card.id && !it.spentAt.localDate().isBefore(yearStart) }.sumOf { it.amount }
+            CardBenefitLines(card, b, yearSpend, today, toast) { benefitsFor = card }
           }
         }
       }
@@ -266,7 +277,7 @@ fun MoneyScreen(
       }
     }
 
-    item { HoldingsCard(holdings) { holdingFor = it to Unit } }
+    item { HoldingsCard(holdings, onImport = { pickCas.launch(arrayOf("application/pdf")) }) { holdingFor = it to Unit } }
   }
 }
 
@@ -400,7 +411,9 @@ fun AccountSheet(existing: AccountEntity?, toast: ToastState, onClose: () -> Uni
         InputBox(name, { name = it }, "Like HDFC Savings")
         if (type == AccountType.BANK || type == AccountType.CREDIT_CARD) {
           InputBox(bank, { bank = it }, "Bank name")
-          InputBox(number, { number = it.filter(Char::isLetterOrDigit) }, if (type == AccountType.BANK) "Account number" else "Card last 4 digits", number = true)
+          // A card keeps only its last 4 digits, so a full card number is never stored or synced.
+          InputBox(number, { number = if (type == AccountType.BANK) it.filter(Char::isLetterOrDigit) else it.filter(Char::isDigit).takeLast(4) },
+            if (type == AccountType.BANK) "Account number" else "Card last 4 digits", number = true)
         }
         if (type == AccountType.BANK) {
           InputBox(ifsc, { ifsc = it.uppercase().take(11) }, "IFSC code")
@@ -421,7 +434,7 @@ fun AccountSheet(existing: AccountEntity?, toast: ToastState, onClose: () -> Uni
             val now = Clock.System.now()
             val base = a ?: AccountEntity(newId, UUID.randomUUID(), "", type, "INR", 0, false, now, now, null)
             money.saveAccount(base.copy(
-              name = name.trim(), type = type, bankName = bank.trim().ifEmpty { null }, number = number.ifEmpty { null },
+              name = name.trim(), type = type, bankName = bank.trim().ifEmpty { null }, number = (if (type == AccountType.CREDIT_CARD) number.filter(Char::isDigit).takeLast(4) else number).ifEmpty { null },
               ifsc = ifsc.ifEmpty { null }, customerId = customer.trim().ifEmpty { null },
               creditLimit = limit.toLongOrNull()?.takeIf { it > 0 }?.times(100), billDay = day(bill), dueDay = day(due),
             ))

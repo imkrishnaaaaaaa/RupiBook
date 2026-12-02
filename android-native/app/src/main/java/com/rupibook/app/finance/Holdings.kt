@@ -22,17 +22,39 @@ object Holdings {
   /** invested and value in paise. value is the amount at maturity, or the current value for a fund. */
   data class View(
     val invested: Long, val value: Long, val schedule: List<Payout>, val next: Payout?, val nextSip: LocalDate? = null,
+    val gain: Long? = null, val yearlyReturn: Double? = null,
   )
+
+  /** A payout the owner marked as received, from holding_transactions. */
+  data class Received(val id: java.util.UUID, val date: LocalDate, val amountPaise: Long)
+  /** One line of the payout list. received is null while it is only projected. */
+  data class Row(val date: LocalDate, val amountPaise: Long, val received: Received?)
+
+  /** A real payout within 7 days of a projected one replaces it. Real payouts far from any date still show. */
+  fun rows(schedule: List<Payout>, real: List<Received>): List<Row> {
+    val left = real.toMutableList()
+    val hits = arrayOfNulls<Received>(schedule.size)
+    fun gap(p: Payout, r: Received) = kotlin.math.abs(ChronoUnit.DAYS.between(p.date, r.date))
+    // Same date first, so a payout marked from this list never moves to a neighbour a few days away.
+    schedule.forEachIndexed { i, p -> left.firstOrNull { it.date == p.date }?.let { hits[i] = it; left.remove(it) } }
+    schedule.forEachIndexed { i, p ->
+      if (hits[i] == null) left.filter { gap(p, it) <= 7 }.minByOrNull { gap(p, it) }?.let { hits[i] = it; left.remove(it) }
+    }
+    val out = schedule.mapIndexed { i, p -> hits[i]?.let { Row(it.date, it.amountPaise, it) } ?: Row(p.date, p.interestPaise + p.principalPaise, null) }
+    return (out + left.map { Row(it.date, it.amountPaise, it) }).sortedBy { it.date }
+  }
 
   private fun JsonObject.long(k: String) = (this[k] as? JsonPrimitive)?.longOrNull ?: 0L
   private fun JsonObject.int(k: String, default: Int = 0) = (this[k] as? JsonPrimitive)?.intOrNull ?: default
   private fun JsonObject.date(k: String) = (this[k] as? JsonPrimitive)?.content?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
 
-  fun view(kind: Kind, t: JsonObject, today: LocalDate): View {
+  fun view(kind: Kind, t: JsonObject, today: LocalDate, nav: java.math.BigDecimal? = null): View {
     val schedule: List<Payout>
     val invested: Long
     var value: Long
     var nextSip: LocalDate? = null
+    var gain: Long? = null
+    var yearly: Double? = null
     when (kind) {
       Kind.FD -> {
         invested = t.long("principal")
@@ -74,10 +96,21 @@ object Holdings {
         invested = t.long("invested_before") + each * debits.size
         if (start != null && each > 0) nextSip = start.plusMonths(debits.size.toLong())
         schedule = emptyList()
-        // Until a fund price feed exists, the owner types the current value. Without one, show what went in.
-        value = t.long("current_value").takeIf { it > 0 } ?: invested
+        // Units times today's NAV first, then the value the owner typed, then what went in.
+        // SIPs after the units were typed bought units we do not know, so they count at cost.
+        val units = t.long("units_micro"); val unitsOn = t.date("units_on")
+        val fromUnits = if (units > 0 && nav != null) java.math.BigDecimal.valueOf(units, 6).multiply(nav).movePointRight(2)
+          .setScale(0, java.math.RoundingMode.HALF_EVEN).toLong() + each * debits.count { unitsOn != null && it.isAfter(unitsOn) } else 0L
+        val typed = t.long("current_value")
+        value = fromUnits.takeIf { it > 0 } ?: typed.takeIf { it > 0 } ?: invested
+        // With neither a price nor a typed value, value is only a stand-in, so there is no gain to show.
+        gain = if (fromUnits > 0 || typed > 0) value - invested else null
+        // Under a year, a yearly rate turns small gains into silly numbers. Money put in before the SIP has
+        // no dates, so a rate from the SIP debits alone would be wrong.
+        if (gain != null && debits.isNotEmpty() && ChronoUnit.DAYS.between(debits.first(), today) >= 365 && t.long("invested_before") == 0L)
+          yearly = InvestmentMath.xirr(debits.map { it to -each } + (today to value))
       }
     }
-    return View(invested, value, schedule, schedule.firstOrNull { !it.date.isBefore(today) }, nextSip)
+    return View(invested, value, schedule, schedule.firstOrNull { !it.date.isBefore(today) }, nextSip, gain, yearly)
   }
 }

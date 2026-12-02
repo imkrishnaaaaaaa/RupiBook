@@ -199,6 +199,51 @@ class SyncTest {
     assertEquals(SyncStatus.SYNCED, db.localDao().holding(id)!!.syncStatus)
   }
 
+  @Test fun receivedPayoutUploadsAmountAsNumber() = runBlocking {
+    val now = Clock.System.now()
+    val h = com.rupibook.app.data.local.entity.HoldingEntity(UUID.randomUUID(), book, "fd", "HDFC FD", createdAt = now, updatedAt = now)
+    money.saveHolding(h)
+    val t = com.rupibook.app.data.local.entity.HoldingTxnEntity(UUID.randomUUID(), book, h.id, "interest_payout", "2026-04-01", 187_500, createdAt = now, updatedAt = now)
+    money.markReceived(t)
+    repo.sync()
+    val row = server.rows("holding_transactions").single()
+    assertEquals("1875.00", row["amount"]!!.jsonPrimitive.content)
+    assertEquals("2026-04-01", row["occurred_on"]!!.jsonPrimitive.content)
+    assertEquals(SyncStatus.SYNCED, db.localDao().txn(t.id)!!.syncStatus)
+    // Not received: the row leaves the server and then the phone.
+    money.unmarkReceived(db.localDao().txn(t.id)!!)
+    repo.sync()
+    assertEquals(0, server.rows("holding_transactions").size)
+    assertEquals(null, db.localDao().txn(t.id))
+  }
+
+  @Test fun undoHoldingDeleteBringsPayoutsBack() = runBlocking {
+    val now = Clock.System.now()
+    val h = com.rupibook.app.data.local.entity.HoldingEntity(UUID.randomUUID(), book, "fd", "HDFC FD", createdAt = now, updatedAt = now)
+    money.saveHolding(h)
+    val t = com.rupibook.app.data.local.entity.HoldingTxnEntity(UUID.randomUUID(), book, h.id, "interest_payout", "2026-04-01", 187_500, createdAt = now, updatedAt = now)
+    money.markReceived(t)
+    repo.sync()
+    val payouts = money.deleteHolding(db.localDao().holding(h.id)!!)
+    repo.sync()
+    // The real server deletes a holding's payouts with it (003 cascade). The fake one does not, so do it here.
+    server.rows("holding_transactions").clear()
+    money.restoreHolding(db.localDao().holding(h.id) ?: h, payouts)
+    repo.sync()
+    assertEquals(1, server.rows("holding_transactions").size)
+    assertEquals(null, db.localDao().txn(t.id)!!.deletedAt)
+  }
+
+  @Test fun sameDayMarkedTwiceSavesOnce() = runBlocking {
+    val now = Clock.System.now()
+    val h = com.rupibook.app.data.local.entity.HoldingEntity(UUID.randomUUID(), book, "fd", "HDFC FD", createdAt = now, updatedAt = now)
+    money.saveHolding(h)
+    repeat(2) {
+      money.markReceived(com.rupibook.app.data.local.entity.HoldingTxnEntity(UUID.randomUUID(), book, h.id, "interest_payout", "2026-04-01", 187_500, createdAt = now, updatedAt = now))
+    }
+    assertEquals(1, db.localDao().txnsWith(book, SyncStatus.PENDING).size)
+  }
+
   @Test fun editDuringUploadIsKept() = runBlocking {
     val id = UUID.randomUUID()
     val first = CreditScoreEntity(id, book, 700, "CIBIL", Clock.System.now())

@@ -26,6 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.rupibook.app.domain.model.AccountType
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -116,6 +118,20 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
     else -> null
   }
   val tagChoices = remember(data.expenses) { com.rupibook.app.finance.Catalog.tagChoices(data.expenses) }
+  val settingsFlow = remember { RupiBookApplication.instance.container.money.settings() }
+  val settings by settingsFlow.collectAsStateWithLifecycle(emptyList())
+  val cards = remember(settings, data.accounts) {
+    data.accounts.filter { it.type == AccountType.CREDIT_CARD }
+      .map { a -> a.id to com.rupibook.app.finance.Cards.parse(settings.firstOrNull { it.key == com.rupibook.app.finance.Cards.key(a.id) }?.value) }
+  }
+  // Shop words usually sit in the subcategory or the note, so all three are matched against the card rewards.
+  val spendText = listOfNotNull(data.category(cat)?.name, data.source(src)?.name, note).joinToString(" ")
+  val picked = cards.firstOrNull { it.first == acct }?.second?.let { com.rupibook.app.finance.Cards.rate(it, spendText) } ?: 0
+  // From a bank or wallet, only a shop reward is worth a tip. Any card's base rate beats a bank, which would show on every spend.
+  val pickedIsCard = cards.any { it.first == acct }
+  val tip = if (kind == "expense") com.rupibook.app.finance.Cards.best(cards, spendText)?.takeIf { (id, bps) ->
+    id != acct && bps > picked && (pickedIsCard || cards.first { it.first == id }.second.let { bps > it.baseBps })
+  } else null
 
   fun save() {
     if (saving || blocker != null) return
@@ -177,6 +193,10 @@ fun AddScreen(data: BookData, toast: ToastState, contentPadding: PaddingValues, 
       ChipRail(data.accounts.map<AccountEntity, AccountEntity?> { it } + null, { it != null && it.id == acct }, { it?.name ?: "+ Add account" }, {
         if (it == null) onAddAccount() else acct = if (acct == it.id) null else it.id
       })
+      tip?.let { (id, bps) ->
+        Text("Best here: ${data.account(id)?.name}, ${pct(bps)} back. Tap to use it.", style = RupiType.caption, color = c.brand,
+          modifier = Modifier.fillMaxWidth().pressable({ acct = id }).padding(horizontal = Space.lg, vertical = Space.xs))
+      }
       FieldLabel("Tags")
       ChipRail(tagChoices, { it in tags }, { it }, { t -> tags = if (t in tags) tags - t else tags + t })
       }

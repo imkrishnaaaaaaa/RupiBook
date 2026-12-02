@@ -4,6 +4,7 @@ import com.rupibook.app.data.local.AppDatabase
 import com.rupibook.app.data.local.entity.AccountEntity
 import com.rupibook.app.data.local.entity.CreditScoreEntity
 import com.rupibook.app.data.local.entity.HoldingEntity
+import com.rupibook.app.data.local.entity.HoldingTxnEntity
 import com.rupibook.app.data.local.entity.NotificationEntity
 import com.rupibook.app.data.local.entity.SettingEntity
 import com.rupibook.app.data.remote.Supabase
@@ -43,8 +44,25 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
   fun holdings(): Flow<List<HoldingEntity>> = book()?.let(dao::holdings) ?: emptyFlow()
 
   suspend fun saveHolding(h: HoldingEntity) = dao.upsertHoldings(listOf(h.copy(bookId = book()!!, updatedAt = now(), syncStatus = SyncStatus.PENDING)))
-  suspend fun deleteHolding(h: HoldingEntity) = dao.upsertHoldings(listOf(h.copy(deletedAt = now(), updatedAt = now(), syncStatus = SyncStatus.PENDING)))
-  suspend fun restoreHolding(h: HoldingEntity) = dao.upsertHoldings(listOf(h.copy(deletedAt = null, updatedAt = now(), syncStatus = SyncStatus.PENDING)))
+  /** Returns the holding's payouts, because the server and the phone delete them with it. Undo passes them back. */
+  suspend fun deleteHolding(h: HoldingEntity): List<HoldingTxnEntity> {
+    val payouts = dao.txnsOf(h.id)
+    dao.upsertHoldings(listOf(h.copy(deletedAt = now(), updatedAt = now(), syncStatus = SyncStatus.PENDING)))
+    return payouts
+  }
+  suspend fun restoreHolding(h: HoldingEntity, payouts: List<HoldingTxnEntity> = emptyList()) {
+    dao.upsertHoldings(listOf(h.copy(deletedAt = null, updatedAt = now(), syncStatus = SyncStatus.PENDING)))
+    dao.upsertTxns(payouts.map { it.copy(deletedAt = null, updatedAt = now(), syncStatus = SyncStatus.PENDING) })
+  }
+
+  fun holdingTxns(): Flow<List<HoldingTxnEntity>> = book()?.let(dao::txns) ?: emptyFlow()
+  /** Also the Undo of "Not received", so it clears deleted_at. */
+  suspend fun markReceived(t: HoldingTxnEntity) {
+    // A fast second tap lands before the list redraws. One payout per holding per day is enough.
+    if (dao.othersOn(t.holdingId, t.occurredOn, t.id) > 0) return
+    dao.upsertTxns(listOf(t.copy(bookId = book()!!, deletedAt = null, updatedAt = now(), syncStatus = SyncStatus.PENDING)))
+  }
+  suspend fun unmarkReceived(t: HoldingTxnEntity) = dao.upsertTxns(listOf(t.copy(deletedAt = now(), updatedAt = now(), syncStatus = SyncStatus.PENDING)))
 
   /** The balance is true now, so only later rows change it. For a card, paise is what is owed. */
   suspend fun setBalance(a: AccountEntity, paise: Long) = saveAccount(a.copy(openingBalance = paise, balanceAt = now()))
@@ -83,6 +101,7 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
     dao.notesWith(b, SyncStatus.PENDING).let { r -> dao.upsertNotes(r.filter { it.deletedAt == null }.map { it.copy(syncStatus = SyncStatus.SYNCED) }); dao.deleteNotes(r.filter { it.deletedAt != null }.map { it.id }) }
     dao.upsertSettings(dao.settingsWith(b, SyncStatus.PENDING).map { it.copy(syncStatus = SyncStatus.SYNCED) })
     dao.holdingsWith(b, SyncStatus.PENDING).let { r -> dao.upsertHoldings(r.filter { it.deletedAt == null }.map { it.copy(syncStatus = SyncStatus.SYNCED) }); dao.deleteHoldings(r.filter { it.deletedAt != null }.map { it.id }) }
+    dao.txnsWith(b, SyncStatus.PENDING).let { r -> dao.upsertTxns(r.filter { it.deletedAt == null }.map { it.copy(syncStatus = SyncStatus.SYNCED) }); dao.deleteTxns(r.filter { it.deletedAt != null }.map { it.id }) }
   }
 
   /** Each table syncs on its own. A missing server table only skips that table. */
@@ -112,6 +131,15 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
       val remote = pull("holdings", b).map { it.toHolding(b) }
       keepRemote(remote, dao.holdingsWith(b, SyncStatus.PENDING).map { it.id }, { it.id }, dao::upsertHoldings)
       dao.deleteHoldings(dao.holdingsWith(b, SyncStatus.SYNCED).map { it.id } - remote.map { it.id }.toSet())
+    }
+    // After holdings, so a new holding is on the server before its payouts point at it.
+    runCatching {
+      push("holding_transactions", dao.txnsWith(b, SyncStatus.PENDING), { it.id }, { it.deletedAt != null }, { it.json() },
+        { dao.upsertTxns(listOf(it.copy(syncStatus = SyncStatus.SYNCED))) }, dao::deleteTxns, dao::txn)
+      // A payout whose holding is not on the phone would break the foreign key, so it waits for its holding.
+      val remote = pull("holding_transactions", b).map { it.toTxn(b) }.filter { dao.holding(it.holdingId) != null }
+      keepRemote(remote, dao.txnsWith(b, SyncStatus.PENDING).map { it.id }, { it.id }, dao::upsertTxns)
+      dao.deleteTxns(dao.txnsWith(b, SyncStatus.SYNCED).map { it.id } - remote.map { it.id }.toSet())
     }
     runCatching {
       push("notifications", dao.notesWith(b, SyncStatus.PENDING), { it.id }, { it.deletedAt != null }, { it.json() },
@@ -191,6 +219,14 @@ class MoneyStore(db: AppDatabase, private val api: Supabase, private val store: 
     UUID.fromString(str("id")), b, str("type") ?: "other", str("name") ?: "", str("institution"), str("reference"),
     str("status") ?: "active", (this["terms"] as? JsonObject)?.toString() ?: "{}", str("notes") ?: "",
     time(str("created_at")) ?: now(), time(str("updated_at")) ?: now(), null, SyncStatus.SYNCED,
+  )
+  private fun HoldingTxnEntity.json() = buildJsonObject {
+    put("id", id.toString()); put("book_id", bookId.toString()); put("holding_id", holdingId.toString()); put("type", type)
+    put("occurred_on", occurredOn); put("amount", FinanceRepository.rupees(amount)); put("note", note); put("created_at", createdAt.toString())
+  }
+  private fun JsonObject.toTxn(b: UUID) = HoldingTxnEntity(
+    UUID.fromString(str("id")), b, UUID.fromString(str("holding_id")), str("type") ?: "", str("occurred_on") ?: "",
+    FinanceRepository.paise(str("amount")), str("note") ?: "", time(str("created_at")) ?: now(), time(str("updated_at")) ?: now(), null, SyncStatus.SYNCED,
   )
   private fun NotificationEntity.json() = buildJsonObject {
     put("id", id.toString()); put("book_id", bookId.toString()); put("type", type); put("title", title); put("body", body)

@@ -11,12 +11,12 @@ Reference docs that stay separate are listed in Part 12.
 ## Overall progress
 
 ```
-[###################.....................] 47% of the planned app
+[####################....................] 49% of the planned app
 ```
 
 How the number works. Every feature below has a size: small 1, medium 2, large 3. Done counts its full size, partly counts half, not started counts 0. Progress is the counted points divided by all points. Update a row and the bar each time a feature lands. Non-goals (Part 2) are not counted.
 
-Today: done 23 points, partly 18 points counted as 9, not started 27 points. (23 + 9) / 68 = 47.1%, shown as 47%.
+Today: done 23 points, partly 22 points counted as 11, not started 25 points. (23 + 11) / 70 = 48.6%, shown as 49%.
 
 | Area | Feature | Size | Status |
 |---|---|---|---|
@@ -39,10 +39,11 @@ Today: done 23 points, partly 18 points counted as 9, not started 27 points. (23
 | Capture | Email receipt capture | 2 | not started |
 | Capture | Receipt photo (OCR) | 2 | not started |
 | Capture | Review queue for drafts | 2 | not started |
-| Planned | Investments: SIP, FD, RD, bonds | 3 | partly: screens built 2026-12-02 (add, edit, delete, payout schedule) on the live holdings table, not yet checked on the emulator. No fund prices, SMS matching or "mark as received" |
+| Planned | Investments: SIP, FD, RD, bonds | 3 | partly: screens built 2026-12-02 (add, edit, delete, payout schedule, mark as received, fund NAV from AMFI, gain and yearly return) on the live holdings and holding_transactions tables, checked on the emulator in demo mode 2026-12-02. Not checked against the real server. No SMS matching |
+| Planned | Import CAS statement for fund units (13.8) | 2 | partly: built 2026-12-02, checked on the emulator with a made-up password locked PDF and the live AMFI file. Not checked with a real CAMS or KFintech statement |
 | Planned | Moves between own accounts, Cash in hand, balances (13.24) | 3 | partly: built and staged 2026-12-01, needs migration 004 run |
 | Planned | Weekly backup (13.23.5) | 1 | done: a JSON file of every phone table in Downloads/RupiBook each week, newest 4 kept, "Back up now" in Settings. No restore screen yet |
-| Planned | Cards and their benefits (13.23.1) | 2 | not started |
+| Planned | Cards and their benefits (13.23.1) | 2 | partly: built 2026-12-02 (benefits sheet, card lines in Money, best card tip on Add, last 4 digits only), checked on the emulator in demo mode. "Fill with AI" waits for Ask AI |
 | Planned | People: khata and splits (13.23.2) | 3 | not started |
 | Planned | QR pay (13.23.3) | 2 | not started |
 | Planned | Ask AI (13.23.4) | 3 | not started |
@@ -52,7 +53,7 @@ Today: done 23 points, partly 18 points counted as 9, not started 27 points. (23
 | Quality | Five tab layout (13.25) | 1 | done: Home, Add (centre), Money. Khata and Ask AI join when they are built |
 | Quality | Smoothness and premium animations | 2 | partly |
 | Quality | UX backlog: swipe actions, "Discard changes?", large font | 2 | done: swipe left to delete with Undo, "Discard changes?" on the edit sheet, checked at 2x text, "Set balance" on accounts never set |
-| Quality | Automatic tests for sync and migrations | 2 | done: 11 emulator tests (sync against a fake server, migrations, cleanup, backup) |
+| Quality | Automatic tests for sync and migrations | 2 | done: 17 emulator tests (sync against a fake server, migrations, cleanup, backup) |
 | Web | Web app catches up: income, type switch, new labels | 2 | not started |
 | Release | Install without the Play Protect block | 2 | not started, waits for the owner's message |
 
@@ -938,7 +939,19 @@ Terms per type:
 
 **Projected versus actual.** The payout schedule is computed from the terms every time. It is never stored. Real events are rows in `holding_transactions`. When a real row falls within 7 days of a projected payout of the same kind, the real row replaces it on screen. "Edit this payout" saves a real row. So everything stays editable, and the projection keeps working for future dates.
 
-**Built (2026-12-02).** Money tab, Investments card: totals, one row per holding with its next payout or next SIP. The sheet adds or edits an FD, RD, bond or SIP with a live preview and the payouts ahead. Phone table `holdings` (Room version 5) syncs with `holdings` from migration 003, so no new SQL is needed. Terms keys are in `finance/Holdings.kt`. Not built yet: `holding_transactions`, NAV fetch, XIRR on screen, SMS rules, "Mark as received".
+**Built (2026-12-02).** Money tab, Investments card: totals, one row per holding with its next payout or next SIP. The sheet adds or edits an FD, RD, bond or SIP with a live preview and the payouts ahead. Phone table `holdings` (Room version 5) syncs with `holdings` from migration 003, so no new SQL is needed. Terms keys are in `finance/Holdings.kt`. Not built yet: SMS rules.
+
+**CAS import (owner decision 2026-12-02).** CAMS and KFintech email a free Consolidated Account Statement: every fund under the owner's PAN with units and each SIP, whatever app bought it. It is a PDF locked with a password the owner sets when asking for it (AMFI's CAS page links both request forms, MFCentral also has it). Plan:
+- The owner picks the PDF with Android's file picker (no storage permission) and types the password. The password and the PDF are never saved or uploaded.
+- The phone reads the PDF text with a PDF library (a new dependency, pick one with a free licence) and finds each fund's ISIN, units and the statement date.
+- ISIN maps to the AMFI scheme code through `NAVAll.txt` (its second and third parts are ISINs). Each matched holding gets `scheme_code`, `units_micro` and `units_on` = statement date. A fund with no holding yet is offered as a new SIP holding.
+- Show what was found before saving, with Save and Cancel.
+- Tests use made-up statement text only. Never commit a real CAS: it holds the owner's PAN and money.
+- Other free path, not picked: Zerodha's personal API (free since March 2025) covers only Zerodha and needs a login each day.
+
+**Built (2026-12-02, CAS import).** Investments card, "Import funds from a CAS statement": file picker (PDF only), password box, then a list of funds found with what will happen to each, then Save with Undo. The PDF is read with pdfbox-android (Apache 2.0) in `data/CasReader.kt`. `finance/Cas.kt` reads the detailed CAS text (patterns from casparser 1.4.1, MIT): ISIN, closing units, cost, and the latest "NAV on" date as the statement date. The same fund in two folios adds up. Funds with 0 units are left out. A fund is matched by ISIN to the AMFI list. A matched holding gets `scheme_code`, `units_micro` and `units_on`. A new fund is added as a mutual fund with no SIP, and its cost goes to `invested_before`. A statement older than the units already saved does not change them. A fund not in the AMFI list is skipped. The summary CAS (a table with no ISIN lines) finds nothing and says to ask for the detailed one. The fund form now saves a fund with units and no SIP, and keeps `invested_before`. Not built: cost for an existing SIP holding (its invested amount stays the SIP sum, so a lump sum bought before the SIP is missing from it), splitting a fund's IDCW payout and reinvest ISINs (both map to one AMFI code, the second overwrites the first).
+
+**Built (2026-12-02, part 2).** Phone table `holding_transactions` (Room version 6) syncs with the live table from migration 003. In the sheet, a projected payout due by today plus 7 days can be tapped to mark it received, with Undo. A received row within 7 days of a projected one replaces it (`Holdings.rows`). The list shows the last month onward, older received rows only add to "Received so far". A fund can be picked from AMFI's daily NAVAll.txt (cached a day in the app's files) and given units held. Fund value is units times NAV (SIPs after the day the units were typed count at cost), then the typed current value, then the amount invested. Gain is hidden when neither a price nor a typed value is known. The last payout of an FD or bond is saved as `principal_return`. One received payout per holding per day. Undo of a holding delete brings its received payouts back. Funds show gain and a yearly return (XIRR), hidden until the first SIP is a year old or when `invested_before` is set. Not built: editing the received amount (TDS cuts), `units` and `price` on transactions, `account_id`.
 
 **Calculator module.** New pure Kotlin module `:finance-engine` with no Android code, built test-first with JUnit. Money is `Long` paise. Rates are basis points. Do the math in `BigDecimal` and round half-even to paise only at the end.
 
@@ -962,7 +975,6 @@ Terms per type:
 
 A parsed investment SMS goes to the review queue with a suggested holding (matched by folio, ISIN, FD number, or amount and date). "Add to this holding" saves a `holding_transactions` row. A new holding is never created without the user. Auto-attach is allowed only when the folio or ISIN matches exactly.
 
-**Later.** Import a CAS statement (the consolidated account statement PDF from CAMS or KFintech) to load every mutual fund at once.
 
 **Cannot be done:**
 - Stable Money and similar platforms have no public API, so their data cannot be pulled. Enter it by hand, and SMS fills in payouts.
@@ -1334,6 +1346,8 @@ Features:
 - Benefits come from the owner plus AI (owner decision). The owner adds a card, taps "Fill with AI", checks and saves. Fields filled by AI keep a "from AI, check with bank" tag until the owner edits or confirms them. Without an AI key, the owner types them.
 - Never store a full card number or CVV. Last 4 digits only.
 - No free API exists for Indian card benefits, and banks change offers often. That is why there is no built-in card list.
+
+**Built (2026-12-02).** Benefits are one JSON value per card in the synced `book_settings` table, key `card:<account id>`, so no new server table is needed. The math is in `finance/Cards.kt` (tested), the screens in `ui/screens/CardScreens.kt`. Each credit card in Money shows its network and rates, points and their worth, the fee waiver target with its date, the next milestone, and lounge visits used this quarter (tap after a visit, with Undo, and a "used so far" box in the sheet to correct it). The card year starts on the 1st of the renewal month. Add shows "Best here: <card>, 5% back" when a shop reward matches the category, subcategory or note, or when another card pays more than the card picked. From a bank or wallet only a shop reward gives a tip, so the base rate does not nag on every spend. The card number box keeps the last 4 digits only, also on save. Plan: `docs/superpowers/plans/2026-12-02-card-benefits.md`. Not built: "Fill with AI" and its "from AI" tag (needs Ask AI), a list of rewards per month, cleanup of the settings row when a card is deleted (harmless, nothing reads it).
 
 #### 13.23.2 People: khata and splits
 
