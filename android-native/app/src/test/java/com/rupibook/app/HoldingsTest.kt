@@ -114,4 +114,21 @@ class HoldingsTest {
     assertEquals(100_000L, v.gain)
     assertNull(v.yearlyReturn)
   }
+
+  @Test fun sipStepsAddEachDebitOnTopOfMoneyPutInBefore() {
+    val v = Holdings.view(Kind.MF, terms("sip_amount" to 100_000, "sip_start_date" to "2026-01-05", "invested_before" to 200_000), today)
+    assertEquals(listOf(LocalDate.of(2026, 1, 5) to 300_000L, LocalDate.of(2026, 2, 5) to 400_000L, LocalDate.of(2026, 3, 5) to 500_000L), v.steps)
+  }
+
+  @Test fun fundPathAddsFundsTogetherByDate() {
+    val a = Holdings.View(0, 0, emptyList(), null, steps = listOf(LocalDate.of(2026, 1, 5) to 100L, LocalDate.of(2026, 2, 5) to 200L))
+    val b = Holdings.View(0, 0, emptyList(), null, steps = listOf(LocalDate.of(2026, 1, 20) to 50L))
+    assertEquals(listOf(LocalDate.of(2026, 1, 5) to 100L, LocalDate.of(2026, 1, 20) to 150L, LocalDate.of(2026, 2, 5) to 250L), Holdings.fundPath(listOf(a, b)))
+  }
+
+  @Test fun fundPathCountsAFundWithNoSipFromTheStart() {
+    val a = Holdings.View(100, 0, emptyList(), null, steps = listOf(LocalDate.of(2026, 1, 5) to 100L))
+    val c = Holdings.View(500, 0, emptyList(), null)
+    assertEquals(listOf(LocalDate.of(2026, 1, 5) to 600L), Holdings.fundPath(listOf(a, c)))
+  }
 }

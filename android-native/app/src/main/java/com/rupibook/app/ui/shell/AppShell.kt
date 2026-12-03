@@ -117,17 +117,47 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
   val notes by notesFlow.collectAsStateWithLifecycle(emptyList())
   val unread = notes.count { it.readAt == null }
   val open: (ExpenseEntity) -> Unit = { editing = it }
+  // Reads the bank logos saved on the phone, then fetches missing ones from the private bucket.
+  LaunchedEffect(Unit) { RupiBookApplication.instance.container.logos.refresh() }
   val glass = remember { HazeState() }
   val density = androidx.compose.ui.platform.LocalDensity.current
   var navHeight by remember { mutableStateOf(88.dp) }
+  var headerHeight by remember { mutableStateOf(64.dp) }
   // Home greets by first name. The email is never shown here, so a sign in without a name keeps the app name.
   val greeting = session.name?.trim()?.substringBefore(' ')?.takeIf { it.isNotEmpty() }?.let { "Hi, $it" } ?: "RupiBook"
 
 
   androidx.compose.runtime.CompositionLocalProvider(com.rupibook.app.ui.components.LocalToast provides toast) {
   Box(Modifier.fillMaxSize().background(c.bg)) {
-    Column(Modifier.fillMaxSize()) {
-      Row(Modifier.statusBarsPadding().fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+    // The bars float over the pages so lists scroll under their glass. Pages pad their top and end by the bars' heights.
+    Box(Modifier.fillMaxSize()) {
+      HorizontalPager(pager, Modifier.fillMaxSize().hazeSource(glass), beyondViewportPageCount = 1) { page ->
+        val pad = PaddingValues(top = headerHeight, bottom = navHeight + Space.lg)
+        when (page) {
+          1 -> AddScreen(data, toast, pad) { account = null to Unit }
+          2 -> MoneyScreen(data, pad, { account = it to Unit }, { score = it to Unit }, toast, open)
+          else -> {
+            val pull = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+            PullToRefreshBox(
+              isRefreshing = sync is SyncState.Running,
+              onRefresh = { scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } },
+              state = pull,
+              // The spinner starts below the header, not hidden under it.
+              indicator = {
+                androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(pull, sync is SyncState.Running,
+                  Modifier.align(Alignment.TopCenter).padding(top = headerHeight))
+              },
+            ) {
+              StatsScreen(data, open, { overlay = Overlay.SEARCH },
+                { scope.launch { pager.animateScrollToPage(ADD_TAB, animationSpec = Motion.pill()) } },
+                { scope.launch { pager.animateScrollToPage(2, animationSpec = Motion.pill()) } }, pad)
+            }
+          }
+        }
+      }
+      // The header floats too. Its glass has the page colour, so it looks plain until a list scrolls under it.
+      Row(Modifier.align(Alignment.TopCenter).hazeEffect(glass, glassStyle(c, c.bg)).onSizeChanged { headerHeight = with(density) { it.height.toDp() } }
+        .statusBarsPadding().fillMaxWidth().padding(start = Space.lg, end = Space.sm, top = Space.sm, bottom = Space.sm), verticalAlignment = Alignment.CenterVertically) {
         Text(if (pager.currentPage == 0) greeting else TABS[pager.currentPage].label, style = RupiType.headline, color = c.text1, modifier = Modifier.weight(1f))
         Box {
           IconButton(Lucide.Bell, if (unread > 0) "$unread unread notifications" else "Notifications", { overlay = Overlay.INBOX })
@@ -143,28 +173,10 @@ fun AppShell(session: Session, theme: ThemeMode, onTheme: (ThemeMode) -> Unit) {
           }
         }
       }
-      // The bar floats over the pages so lists scroll under its glass. Pages pad their end by the bar's height.
-      Box(Modifier.weight(1f).fillMaxWidth()) {
-        HorizontalPager(pager, Modifier.fillMaxSize().hazeSource(glass), beyondViewportPageCount = 1) { page ->
-          val pad = PaddingValues(bottom = navHeight + Space.lg)
-          when (page) {
-            1 -> AddScreen(data, toast, pad) { account = null to Unit }
-            2 -> MoneyScreen(data, pad, { account = it to Unit }, { score = it to Unit }, toast, open)
-            else -> PullToRefreshBox(
-              isRefreshing = sync is SyncState.Running,
-              onRefresh = { scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } },
-            ) {
-              StatsScreen(data, open, { overlay = Overlay.SEARCH },
-                { scope.launch { pager.animateScrollToPage(ADD_TAB, animationSpec = Motion.pill()) } },
-                { scope.launch { pager.animateScrollToPage(2, animationSpec = Motion.pill()) } }, pad)
-            }
-          }
-        }
-        BottomNav(
-          pager.currentPage + pager.currentPageOffsetFraction, glass,
-          Modifier.align(Alignment.BottomCenter).onSizeChanged { navHeight = with(density) { it.height.toDp() } },
-        ) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.pill()) } }
-      }
+      BottomNav(
+        pager.currentPage + pager.currentPageOffsetFraction, glass,
+        Modifier.align(Alignment.BottomCenter).onSizeChanged { navHeight = with(density) { it.height.toDp() } },
+      ) { i -> scope.launch { pager.animateScrollToPage(i, animationSpec = Motion.pill()) } }
     }
 
     AnimatedVisibility(

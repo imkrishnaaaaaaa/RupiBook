@@ -64,6 +64,7 @@ object Backup {
   private fun prefs(ctx: Context) = ctx.getSharedPreferences("backup", Context.MODE_PRIVATE)
 
   // Downloads survives uninstalling the app, which is the point of a backup. No permission is needed on Android 10+.
+  @androidx.annotation.RequiresApi(29)
   private fun toDownloads(ctx: Context, name: String, bytes: ByteArray): String {
     val r = ctx.contentResolver
     val col = MediaStore.Downloads.EXTERNAL_CONTENT_URI

@@ -34,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,29 +57,37 @@ import com.rupibook.app.ui.theme.rupi
 import kotlinx.coroutines.launch
 import java.math.BigDecimal
 
-/** Swipe left to delete, with Undo in the toast. Tap still opens the edit sheet. */
+/** Swipe left to delete, with Undo in the toast. The row squeezes shut and lifts away first. Tap still opens the edit sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExpenseRow(e: ExpenseEntity, data: BookData, onClick: () -> Unit, showDate: Boolean = true, modifier: Modifier = Modifier, tone: androidx.compose.ui.graphics.Color = rupi.bg) {
   val c = rupi
   val toast = com.rupibook.app.ui.components.LocalToast.current ?: return ExpenseRowBody(e, data, onClick, showDate, modifier.background(tone))
   val state = androidx.compose.material3.rememberSwipeToDismissBoxState()
+  val gone = remember { androidx.compose.animation.core.Animatable(0f) }
   LaunchedEffect(state.currentValue) {
     if (state.currentValue == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) {
       val f = RupiBookApplication.instance.container.finance
+      gone.animateTo(1f, androidx.compose.animation.core.tween(280, easing = com.rupibook.app.ui.theme.Motion.EaseOut))
       runCatching { f.deleteExpense(e.id) }
         .onSuccess { toast.show("Deleted ${money(e.amount)}", "Undo" to { f.restoreExpense(e) }, feel = Feel.WARNING) }
-        .onFailure { state.reset(); toast.show(it.message ?: "Could not delete") }
+        .onFailure { gone.snapTo(0f); state.reset(); toast.show(it.message ?: "Could not delete") }
     }
   }
   androidx.compose.material3.SwipeToDismissBox(
-    state, modifier = modifier, enableDismissFromStartToEnd = false,
+    state, modifier = modifier.squeeze(gone.value), enableDismissFromStartToEnd = false,
     backgroundContent = {
       Box(Modifier.fillMaxSize().background(c.dangerTint).padding(horizontal = Space.xl), contentAlignment = Alignment.CenterEnd) {
         Text("Delete", style = RupiType.bodyStrong, color = c.danger)
       }
     },
   ) { ExpenseRowBody(e, data, onClick, showDate, Modifier.background(tone)) }
+}
+
+/** Shrinks the height to nothing as [g] goes from 0 to 1, fading and lifting the row, so the rows below close the gap smoothly. */
+private fun Modifier.squeeze(g: Float) = if (g == 0f) this else clipToBounds().layout { m, cons ->
+  val p = m.measure(cons)
+  layout(p.width, (p.height * (1f - g)).toInt()) { p.placeRelativeWithLayer(0, 0) { alpha = 1f - g; translationY = -p.height * 0.25f * g } }
 }
 
 @Composable

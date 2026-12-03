@@ -513,7 +513,7 @@ class FinanceRepository(
       com.rupibook.app.data.local.entity.CreditScoreEntity(UUID.nameUUIDFromBytes("s$i".toByteArray()), book, sc, "CIBIL",
         Instant.fromEpochMilliseconds(now.toEpochMilliseconds() - (5 - i) * 30L * 86_400_000), if (i == 3) "Paid off the old card loan" else "", null, SyncStatus.SYNCED)
     })
-    // An FD with quarterly payouts and a bond with monthly coupons, so demo mode shows investments and their payout steps.
+    // An FD with quarterly payouts, a bond with monthly coupons and a SIP, so demo mode shows payout steps and the fund chart.
     val today = java.time.LocalDate.now()
     db.localDao().upsertHoldings(listOf(
       com.rupibook.app.data.local.entity.HoldingEntity(UUID.nameUUIDFromBytes("h1".toByteArray()), book, "fd", "SBI tax saver FD", "SBI",
@@ -521,6 +521,9 @@ class FinanceRepository(
         createdAt = now, updatedAt = now, syncStatus = SyncStatus.SYNCED),
       com.rupibook.app.data.local.entity.HoldingEntity(UUID.nameUUIDFromBytes("h2".toByteArray()), book, "bond", "NHAI 2029 bond", "NHAI",
         terms = """{"version":1,"face_value":100000,"units":100,"coupon_bps":820,"coupon_per_year":12,"first_coupon_date":"${today.minusMonths(4)}","maturity_date":"${today.plusMonths(30)}"}""",
+        createdAt = now, updatedAt = now, syncStatus = SyncStatus.SYNCED),
+      com.rupibook.app.data.local.entity.HoldingEntity(UUID.nameUUIDFromBytes("h3".toByteArray()), book, "mutual_fund", "Nifty 50 index fund", "UTI",
+        terms = """{"version":1,"sip_amount":500000,"sip_start_date":"${today.minusMonths(13)}","current_value":7840000}""",
         createdAt = now, updatedAt = now, syncStatus = SyncStatus.SYNCED),
     ))
     val rnd = java.util.Random(7)

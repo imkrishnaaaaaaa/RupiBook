@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -71,7 +72,17 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import com.composables.icons.lucide.BellRing
 import com.composables.icons.lucide.Check
+import com.composables.icons.lucide.TrendingUp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.style.TextAlign
+import com.rupibook.app.ui.components.popScale
+import kotlin.math.cos
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import com.composables.icons.lucide.Lock
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.ShieldCheck
@@ -94,6 +105,7 @@ import java.util.Locale
 private class Slide(val title: String, val text: String, val art: @Composable (Boolean) -> Unit)
 
 // Each line must stay true to what the app does today. Split with friends joins once splits exist.
+// These play on the sign in page, to show what the app is.
 private val SLIDES = listOf(
   Slide("Every rupee, logged", "Add a spend in seconds. Your month adds itself up.") { LoggedArt(it) },
   Slide("Cards that pay you back", "See the rewards on each card and which card to use where.") { CardArt(it) },
@@ -101,20 +113,29 @@ private val SLIDES = listOf(
   Slide("Private and synced", "Your data stays in your own account and syncs with the web app.") { PrivateArt(it) },
 )
 
+// The steps to better money habits, shown once after the first sign in. Different from SLIDES, which the user already saw.
+private val JOURNEY = listOf(
+  Slide("Set a budget", "Pick a monthly limit. You get an alert before you cross it.") { BudgetArt(it) },
+  Slide("See where it goes", "Spends sort into categories, so the big ones stand out.") { WhereArt(it) },
+  Slide("Stay ahead of bills", "Add rent, SIPs and bills once. They are logged for you every month.") { BillsArt(it) },
+  Slide("Grow your score", "A reminder each month to note your credit score, and a line to watch it climb.") { ScoreArt(it) },
+)
+private val JOURNEY_STEPS = listOf("Budget", "Track", "Bills", "Score")
+
 /**
- * The welcome story, shown once per phone after the first sign in. It sits on top of Home, so the last
+ * The welcome journey, shown once per phone after the first sign in. It sits on top of Home, so the last
  * button can open a hole that grows until Home is all that is left.
  */
 @Composable
 fun WelcomeStory(onDone: () -> Unit) {
   val c = rupi
-  val pager = rememberPagerState { SLIDES.size }
+  val pager = rememberPagerState { JOURNEY.size }
   val scope = rememberCoroutineScope()
   val play = rememberFeedback()
   val still = reducedMotion()
   val hole = remember { Animatable(0f) }
   var origin by remember { mutableStateOf(Offset.Zero) }
-  val last = pager.currentPage == SLIDES.lastIndex
+  val last = pager.currentPage == JOURNEY.lastIndex
   fun finish() {
     if (hole.value > 0f) return
     play(Feel.TICK)
@@ -145,23 +166,32 @@ fun WelcomeStory(onDone: () -> Unit) {
       if (!last) Text("Skip", style = RupiType.bodyStrong, color = c.text2, modifier = Modifier.pressable({ finish() }).padding(Space.sm))
     }
     HorizontalPager(pager, Modifier.weight(1f)) { page ->
-      val s = SLIDES[page]
+      val s = JOURNEY[page]
       // Once a slide has been seen it stays drawn, so swiping back does not replay it.
       var seen by remember { mutableStateOf(false) }
       LaunchedEffect(pager.settledPage) { if (pager.settledPage == page) seen = true }
       Column(Modifier.fillMaxSize().padding(horizontal = Space.xl)) {
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { s.art(seen) }
+        Box(Modifier.weight(1f).fillMaxWidth().fitHeight(), contentAlignment = Alignment.Center) { s.art(seen) }
         AnimatedVisibility(seen, enter = rise(0)) { Text(s.title, style = RupiType.headline, color = c.text1) }
         AnimatedVisibility(seen, enter = rise(1)) {
           Text(s.text, style = RupiType.body, color = c.text2, minLines = 2, modifier = Modifier.padding(top = Space.sm, bottom = Space.xl))
         }
       }
     }
-    PathDots(pager.currentPage + pager.currentPageOffsetFraction, Modifier.padding(horizontal = Space.xl, vertical = Space.lg))
+    val at = pager.currentPage + pager.currentPageOffsetFraction
+    PathDots(at, JOURNEY.size, Modifier.padding(horizontal = Space.xl).padding(top = Space.lg))
+    // Step names under the dots, so the dots read as a road from budget to score.
+    Row(Modifier.fillMaxWidth().padding(horizontal = Space.xl).padding(top = Space.xs, bottom = Space.lg).clearAndSetSemantics {}) {
+      JOURNEY_STEPS.forEachIndexed { i, name ->
+        Text(name, style = RupiType.caption, color = if (i == Math.round(at)) c.text1 else c.text3,
+          textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+      }
+    }
     PrimaryButton(
       text = if (last) "Start" else "Next",
       modifier = Modifier.padding(horizontal = Space.xl).onGloballyPositioned { origin = it.boundsInRoot().center },
-      onClick = { if (last) finish() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+      // A tap while the page still moves is ignored, so a quick double tap never skips a step.
+      onClick = { if (last) finish() else if (!pager.isScrollInProgress) scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
     )
     Spacer(Modifier.height(Space.xl))
   }
@@ -194,7 +224,7 @@ fun StoryReel(modifier: Modifier = Modifier) {
           Text(s.title, style = RupiType.bodyStrong, color = c.text2, modifier = Modifier.padding(top = Space.md))
         }
       }
-      PathDots(pager.currentPage % SLIDES.size + pager.currentPageOffsetFraction, Modifier.padding(vertical = Space.md))
+      PathDots(pager.currentPage % SLIDES.size + pager.currentPageOffsetFraction, SLIDES.size, Modifier.padding(vertical = Space.md))
     }
   }
 }
@@ -211,16 +241,16 @@ private fun rise(order: Int) =slideInVertically(tween(480, 120 + order * 90, Mot
 
 /** A dotted path with one dot per slide and a bigger dot that travels along it as you swipe. */
 @Composable
-private fun PathDots(at: Float, modifier: Modifier = Modifier) {
+private fun PathDots(at: Float, count: Int, modifier: Modifier = Modifier) {
   val c = rupi
-  Canvas(modifier.fillMaxWidth().height(16.dp).semantics { contentDescription = "Slide ${Math.round(at) + 1} of ${SLIDES.size}" }) {
+  Canvas(modifier.fillMaxWidth().height(16.dp).semantics { contentDescription = "Slide ${Math.round(at) + 1} of $count" }) {
     val y = size.height / 2
-    val stops = SLIDES.indices.map { size.width * (0.5f + it) / SLIDES.size }
+    val stops = (0 until count).map { size.width * (0.5f + it) / count }
     var x = stops.first()
     while (x < stops.last()) { drawCircle(c.surface3, 1.5.dp.toPx(), Offset(x, y)); x += 8.dp.toPx() }
     stops.forEach { drawCircle(c.text3, 3.dp.toPx(), Offset(it, y)) }
-    val i = at.toInt().coerceIn(0, SLIDES.lastIndex)
-    val next = (i + 1).coerceAtMost(SLIDES.lastIndex)
+    val i = at.toInt().coerceIn(0, count - 1)
+    val next = (i + 1).coerceAtMost(count - 1)
     drawCircle(c.text1, 6.dp.toPx(), Offset(lerp(stops[i], stops[next], at - i), y))
   }
 }
@@ -342,3 +372,186 @@ private fun PrivateArt(play: Boolean) {
 
 @Composable
 private fun StoryIcon(icon: ImageVector) = Icon(icon, contentDescription = null, tint = rupi.text1, modifier = Modifier.size(56.dp))
+
+/** A small grey pill with an icon, the payoff line under a journey picture. It keeps its space while hidden, so the picture never jumps. */
+@Composable
+private fun Chip(icon: ImageVector, text: String, shown: Float) {
+  val c = rupi
+  Row(Modifier.graphicsLayer { scaleX = 0.6f + 0.4f * shown; scaleY = 0.6f + 0.4f * shown; alpha = shown.coerceIn(0f, 1f) }.clip(CircleShape).background(c.surface).padding(horizontal = Space.lg, vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+    Icon(icon, contentDescription = null, tint = c.text1, modifier = Modifier.size(16.dp))
+    Text(text, style = RupiType.bodyStrong, color = c.text1, modifier = Modifier.padding(start = Space.sm))
+  }
+}
+
+/** A ring fills to 72 percent of the limit while the amount counts up, then the 80 percent alert mark pops on. */
+@Composable
+private fun BudgetArt(play: Boolean) {
+  val c = rupi
+  val limit = 40000
+  val fill = remember { Animatable(0f) }
+  var alert by remember { mutableStateOf(false) }
+  LaunchedEffect(play) { if (play) { fill.animateTo(0.72f, tween(1200, 200, Motion.EaseOut)); alert = true } }
+  val mark by animateFloatAsState(if (alert) 1f else 0f, Motion.bounce(), label = "mark")
+  Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xl)) {
+    Box(Modifier.size(208.dp), contentAlignment = Alignment.Center) {
+      Canvas(Modifier.fillMaxSize()) {
+        val w = 16.dp.toPx()
+        val box = Size(size.width - w, size.height - w)
+        val tl = Offset(w / 2, w / 2)
+        drawArc(c.surface2, -90f, 360f, false, tl, box, style = Stroke(w))
+        drawArc(c.text1, -90f, 360f * fill.value, false, tl, box, style = Stroke(w, cap = StrokeCap.Round))
+        // The alert mark sits where 80 percent of the limit is.
+        val a = Math.toRadians(-90.0 + 360 * 0.8)
+        val r = box.width / 2
+        val p = Offset(size.width / 2 + r * cos(a).toFloat(), size.height / 2 + r * sin(a).toFloat())
+        drawCircle(c.bg, w * 0.7f * mark, p)
+        drawCircle(c.text2, w * 0.35f * mark, p)
+      }
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(inr((limit * fill.value).roundToInt()), style = RupiType.headline, color = c.text1)
+        Text("of ${inr(limit)}", style = RupiType.caption, color = c.text2)
+      }
+    }
+    Chip(Lucide.BellRing, "Alert at 80%", mark)
+  }
+}
+
+/** A donut draws its category slices one after another, then the legend comes in below. */
+@Composable
+private fun WhereArt(play: Boolean) {
+  val c = rupi
+  val parts = listOf("Food" to 38, "Shopping" to 24, "Bills" to 22, "Travel" to 16)
+  // Chart colour is allowed in content. The two chart colours, then each one faded toward the page, stay apart in both themes.
+  val colors = listOf(c.chartFrom, c.chartTo, androidx.compose.ui.graphics.lerp(c.chartFrom, c.bg, 0.5f), androidx.compose.ui.graphics.lerp(c.chartTo, c.bg, 0.5f))
+  val drawn = remember { Animatable(0f) }
+  LaunchedEffect(play) { if (play) drawn.animateTo(1f, tween(1300, 200, Motion.EaseOut)) }
+  Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xl)) {
+    Box(Modifier.size(208.dp), contentAlignment = Alignment.Center) {
+      Canvas(Modifier.fillMaxSize()) {
+        val w = 24.dp.toPx()
+        val box = Size(size.width - w, size.height - w)
+        val tl = Offset(w / 2, w / 2)
+        val gap = 3f
+        var start = 0f
+        parts.forEachIndexed { i, (_, pct) ->
+          val sweep = 360f * pct / 100
+          val shown = (360f * drawn.value - start).coerceIn(0f, sweep - gap)
+          if (shown > 0f) drawArc(colors[i], start - 90f + gap / 2, shown, false, tl, box, style = Stroke(w))
+          start += sweep
+        }
+      }
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(inr((18450 * drawn.value).roundToInt()), style = RupiType.headline, color = c.text1)
+        Text("spent this month", style = RupiType.caption, color = c.text2)
+      }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+      parts.chunked(2).forEachIndexed { r, pair ->
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+          pair.forEachIndexed { k, (name, pct) ->
+            val i = r * 2 + k
+            AnimatedVisibility(play, Modifier.weight(1f),
+              enter = fadeIn(tween(300, 900 + i * 120)) + slideInVertically(tween(420, 900 + i * 120, Motion.EaseOut)) { it / 2 }) {
+              Row(Modifier.clip(RoundedCornerShape(Radius.control)).background(c.surface).padding(horizontal = Space.md, vertical = Space.sm),
+                verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).clip(CircleShape).background(colors[i]))
+                Text(name, style = RupiType.body, color = c.text1, modifier = Modifier.weight(1f).padding(start = Space.sm))
+                Text("$pct%", style = RupiType.bodyStrong, color = c.text1)
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/** A line walks down the month's bills. Each paid one gets a check as the line reaches it, the next one pulses. */
+@Composable
+private fun BillsArt(play: Boolean) {
+  val c = rupi
+  val bills = listOf(Triple("Rent", "1 Dec", 22000), Triple("SIP", "5 Dec", 10000), Triple("Card bill", "15 Dec", 8240))
+  val walk = remember { Animatable(0f) }
+  LaunchedEffect(play) { if (play) walk.animateTo(1f, tween(1600, 400, LinearEasing)) }
+  val pulse = rememberInfiniteTransition(label = "pulse")
+  val ring by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = Motion.EaseOut), RepeatMode.Restart), label = "ring")
+  val rowH = 68.dp
+  val node = 32.dp
+  Box(Modifier.fillMaxWidth()) {
+    // The road runs between the first and the last node centres, behind the nodes.
+    Canvas(Modifier.matchParentSize()) {
+      val x = node.toPx() / 2
+      val top = rowH.toPx() / 2
+      val bottom = top + (rowH + Space.md).toPx() * (bills.size - 1)
+      drawLine(c.surface3, Offset(x, top), Offset(x, bottom), 2.dp.toPx())
+      drawLine(c.text1, Offset(x, top), Offset(x, top + (bottom - top) * walk.value), 2.dp.toPx(), StrokeCap.Round)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
+      bills.forEachIndexed { i, (name, day, amount) ->
+        val paid = i < bills.lastIndex
+        AnimatedVisibility(play, enter = fadeIn(tween(300, i * 120)) + slideInVertically(tween(420, i * 120, Motion.EaseOut)) { it / 2 }) {
+          Row(Modifier.fillMaxWidth().height(rowH), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(node), contentAlignment = Alignment.Center) {
+              if (paid) {
+                val pop = popScale(walk.value, i / (bills.size - 1f), 0.14f)
+                Box(Modifier.fillMaxSize().clip(CircleShape).background(c.surface2))
+                Box(Modifier.fillMaxSize().graphicsLayer { scaleX = pop; scaleY = pop }.clip(CircleShape).background(c.text1), contentAlignment = Alignment.Center) {
+                  Icon(Lucide.Check, contentDescription = null, tint = c.bg, modifier = Modifier.size(16.dp))
+                }
+              } else {
+                val live = walk.value >= 1f
+                if (live) Box(Modifier.fillMaxSize().graphicsLayer { scaleX = 1f + ring * 0.7f; scaleY = 1f + ring * 0.7f; alpha = 1f - ring }
+                  .clip(CircleShape).background(c.text1.copy(alpha = 0.35f)))
+                Box(Modifier.fillMaxSize().clip(CircleShape).background(c.surface2), contentAlignment = Alignment.Center) {
+                  Box(Modifier.size(10.dp).clip(CircleShape).background(if (live) c.text1 else c.text3))
+                }
+              }
+            }
+            Row(Modifier.weight(1f).fillMaxHeight().padding(start = Space.md).clip(RoundedCornerShape(Radius.control)).background(c.surface)
+              .padding(horizontal = Space.lg), verticalAlignment = Alignment.CenterVertically) {
+              Column(Modifier.weight(1f)) {
+                Text(name, style = RupiType.bodyStrong, color = c.text1)
+                Text(if (paid) "Logged on $day" else "Due on $day", style = RupiType.caption, color = c.text2)
+              }
+              Text(inr(amount), style = RupiType.money, color = c.text1)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+/** A half gauge sweeps to last month's score, waits, then springs up to this month's while the number counts. */
+@Composable
+private fun ScoreArt(play: Boolean) {
+  val c = rupi
+  // Scores run from 300 to 900. 690 then 762, a believable year of paying on time.
+  val frac = remember { Animatable(0f) }
+  var up by remember { mutableStateOf(false) }
+  val pop by animateFloatAsState(if (up) 1f else 0f, Motion.bounce(), label = "pop")
+  LaunchedEffect(play) {
+    if (play) { frac.animateTo(0.65f, tween(900, 200, Motion.EaseOut)); delay(300); frac.animateTo(0.77f, Motion.bounce()); up = true }
+  }
+  Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xl)) {
+    Box(Modifier.fillMaxWidth(0.86f).aspectRatio(2f), contentAlignment = Alignment.BottomCenter) {
+      Canvas(Modifier.fillMaxSize()) {
+        val w = 16.dp.toPx()
+        val d = size.width - w
+        val tl = Offset(w / 2, w / 2)
+        drawArc(c.surface2, 180f, 180f, false, tl, Size(d, d), style = Stroke(w, cap = StrokeCap.Round))
+        drawArc(Brush.horizontalGradient(listOf(c.chartFrom, c.chartTo)), 180f, 180f * frac.value, false, tl, Size(d, d),
+          style = Stroke(w, cap = StrokeCap.Round))
+        val a = Math.toRadians(180.0 + 180 * frac.value)
+        val p = Offset(w / 2 + d / 2 + d / 2 * cos(a).toFloat(), w / 2 + d / 2 + d / 2 * sin(a).toFloat())
+        drawCircle(c.bg, w * 0.8f, p)
+        drawCircle(c.text1, w * 0.45f, p)
+      }
+      Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text((300 + 600 * frac.value).roundToInt().toString(), style = RupiType.hero, color = c.text1)
+        Text("Credit score", style = RupiType.caption, color = c.text2)
+      }
+    }
+    Chip(Lucide.TrendingUp, "Up 72 points this year", pop)
+  }
+}

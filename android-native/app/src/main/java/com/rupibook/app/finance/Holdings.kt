@@ -19,11 +19,23 @@ object Holdings {
     companion object { fun of(server: String?) = entries.firstOrNull { it.server == server } }
   }
 
-  /** invested and value in paise. value is the amount at maturity, or the current value for a fund. */
+  /**
+   * invested and value in paise. value is the amount at maturity, or the current value for a fund.
+   * steps is a fund's money put in so far after each SIP date, for the growth chart.
+   */
   data class View(
     val invested: Long, val value: Long, val schedule: List<Payout>, val next: Payout?, val nextSip: LocalDate? = null,
-    val gain: Long? = null, val yearlyReturn: Double? = null,
+    val gain: Long? = null, val yearlyReturn: Double? = null, val steps: List<Pair<LocalDate, Long>> = emptyList(),
   )
+
+  /**
+   * All funds' money put in, added up on every SIP date. A fund with no SIP dates has no history,
+   * so it counts in full from the first date.
+   */
+  fun fundPath(funds: List<View>): List<Pair<LocalDate, Long>> =
+    funds.flatMap { v -> v.steps.map { it.first } }.distinct().sorted().map { d ->
+      d to funds.sumOf { v -> if (v.steps.isEmpty()) v.invested else v.steps.lastOrNull { !it.first.isAfter(d) }?.second ?: 0L }
+    }
 
   /** A payout the owner marked as received, from holding_transactions. */
   data class Received(val id: java.util.UUID, val date: LocalDate, val amountPaise: Long)
@@ -55,6 +67,7 @@ object Holdings {
     var nextSip: LocalDate? = null
     var gain: Long? = null
     var yearly: Double? = null
+    var steps: List<Pair<LocalDate, Long>> = emptyList()
     when (kind) {
       Kind.FD -> {
         invested = t.long("principal")
@@ -94,6 +107,7 @@ object Holdings {
         val debits = if (start == null || each <= 0) emptyList()
           else generateSequence(0L) { it + 1 }.map { start.plusMonths(it) }.takeWhile { !it.isAfter(today) }.toList()
         invested = t.long("invested_before") + each * debits.size
+        steps = debits.mapIndexed { i, d -> d to t.long("invested_before") + each * (i + 1) }
         if (start != null && each > 0) nextSip = start.plusMonths(debits.size.toLong())
         schedule = emptyList()
         // Units times today's NAV first, then the value the owner typed, then what went in.
@@ -111,6 +125,6 @@ object Holdings {
           yearly = InvestmentMath.xirr(debits.map { it to -each } + (today to value))
       }
     }
-    return View(invested, value, schedule, schedule.firstOrNull { !it.date.isBefore(today) }, nextSip, gain, yearly)
+    return View(invested, value, schedule, schedule.firstOrNull { !it.date.isBefore(today) }, nextSip, gain, yearly, steps)
   }
 }

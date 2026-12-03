@@ -155,18 +155,24 @@ fun MoneyScreen(
   benefitsFor?.let { a -> androidx.compose.runtime.key(a.id) { CardBenefitsSheet(a, benefitsOf(a), toast) { benefitsFor = null } } }
   if (addingCash) NewCashDialog(toast) { addingCash = false }
   val cards = data.accounts.filter { it.type == AccountType.CREDIT_CARD }
-  // Which card's page is open. Saved as text so a rotation keeps the page.
-  var openCard by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+  // Which page is open, "card:<id>" or "holding:<id>". Saved as text so a rotation keeps the page.
+  var openPage by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+  // A page whose card or holding is gone (deleted, or another book) falls back to the list.
+  val shownPage = openPage?.takeIf { p -> cards.any { "card:${it.id}" == p } || holdings.any { "holding:${it.id}" == p } }
   // Kept outside the page switch, so closing a card returns to the same scroll spot.
   val listState = androidx.compose.foundation.lazy.rememberLazyListState()
 
   androidx.compose.animation.SharedTransitionLayout {
-  androidx.compose.animation.AnimatedContent(openCard?.takeIf { id -> cards.any { it.id.toString() == id } }, label = "cards",
+  androidx.compose.animation.AnimatedContent(shownPage, label = "pages",
     transitionSpec = { androidx.compose.animation.fadeIn(tween(Motion.PAGE)) togetherWith androidx.compose.animation.fadeOut(tween(Motion.SMALL)) },
-  ) { cardId ->
-  if (cardId != null) {
-    CardsPage(cards, java.util.UUID.fromString(cardId), data, ::benefitsOf, this@SharedTransitionLayout, this@AnimatedContent, toast, contentPadding,
-      onOpen, onEditCard = { onEditAccount(it) }, onEditBenefits = { benefitsFor = it }) { openCard = null }
+  ) { page ->
+  if (page != null) {
+    val id = java.util.UUID.fromString(page.substringAfter(':'))
+    if (page.startsWith("card:")) CardsPage(cards, id, data, ::benefitsOf, this@SharedTransitionLayout, this@AnimatedContent, toast, contentPadding,
+      onOpen, onEditCard = { onEditAccount(it) }, onEditBenefits = { benefitsFor = it }) { openPage = null }
+    else holdings.firstOrNull { it.id == id }?.let { h ->
+      HoldingPage(h, this@SharedTransitionLayout, this@AnimatedContent, toast, contentPadding, onEdit = { holdingFor = it to Unit }) { openPage = null }
+    }
     return@AnimatedContent
   }
   LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
@@ -234,14 +240,14 @@ fun MoneyScreen(
         val card = cards.first()
         CardFace(card, cycleUsed(card, data, today).second, benefitsOf(card).network,
           Modifier.padding(horizontal = Space.lg).fillMaxWidth().cardMorph(card.id, this@SharedTransitionLayout, this@AnimatedContent)
-            .pressable({ openCard = card.id.toString() }))
+            .pressable({ openPage = "card:${card.id}" }))
       } else item {
         androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = Space.lg),
           horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.md)) {
           items(cards, key = { it.id }) { card ->
             CardFace(card, cycleUsed(card, data, today).second, benefitsOf(card).network,
               Modifier.width(260.dp).cardMorph(card.id, this@SharedTransitionLayout, this@AnimatedContent)
-                .pressable({ openCard = card.id.toString() }))
+                .pressable({ openPage = "card:${card.id}" }))
           }
         }
       }
@@ -301,7 +307,11 @@ fun MoneyScreen(
       }
     }
 
-    item { HoldingsCard(holdings, onImport = { pickCas.launch(arrayOf("application/pdf")) }) { holdingFor = it to Unit } }
+    item {
+      HoldingsCard(holdings, onImport = { pickCas.launch(arrayOf("application/pdf")) },
+        morph = { h -> Modifier.cardMorph(h.id, this@SharedTransitionLayout, this@AnimatedContent) },
+      ) { h -> if (h == null) holdingFor = null to Unit else openPage = "holding:${h.id}" }
+    }
   }
   }
   }

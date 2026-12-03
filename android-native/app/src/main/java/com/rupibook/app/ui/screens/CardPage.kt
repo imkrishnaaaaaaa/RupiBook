@@ -146,7 +146,7 @@ fun CardsPage(
   val front = cards[pager.currentPage.coerceIn(0, cards.lastIndex)]
   val glow by animateColorAsState(bankColor(front.name, front.bankName) ?: c.chartFrom, tween(Motion.PAGE + 200), label = "glow")
 
-  Column(Modifier.fillMaxSize().padding(bottom = contentPadding.calculateBottomPadding())) {
+  Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding())) {
     Row(Modifier.fillMaxWidth().padding(end = Space.lg), verticalAlignment = Alignment.CenterVertically) {
       IconButton(Lucide.ArrowLeft, "Back to Money", onClose)
       Text("Credit cards", style = RupiType.title, color = c.text1)

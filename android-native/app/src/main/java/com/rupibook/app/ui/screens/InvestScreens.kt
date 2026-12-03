@@ -1,5 +1,10 @@
 package com.rupibook.app.ui.screens
 
+import com.composables.icons.lucide.ArrowLeft
+import com.composables.icons.lucide.Check
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.geometry.Offset
 import com.rupibook.app.ui.components.Feel
 import com.composables.icons.lucide.Lucide
 import com.composables.icons.lucide.Plus
@@ -100,7 +105,9 @@ private val UNITS = Regex("""^\d{0,9}(\.\d{0,6})?$""")
 
 /** The Investments part of Money: totals, then one row per holding. */
 @Composable
-fun HoldingsCard(holdings: List<HoldingEntity>, onImport: () -> Unit = {}, onOpen: (HoldingEntity?) -> Unit) {
+fun HoldingsCard(
+  holdings: List<HoldingEntity>, onImport: () -> Unit = {}, morph: @Composable (HoldingEntity) -> Modifier = { Modifier }, onOpen: (HoldingEntity?) -> Unit,
+) {
   val c = rupi
   val today = LocalDate.now()
   val nav = RupiBookApplication.instance.container.nav
@@ -129,9 +136,13 @@ fun HoldingsCard(holdings: List<HoldingEntity>, onImport: () -> Unit = {}, onOpe
     StatTile("Worth", money(views.sumOf { it.third.value }, whole = true), Modifier.weight(1f), "at maturity or today")
     fundGain?.let { StatTile("Fund gain", (if (it < 0) "-" else "+") + money(kotlin.math.abs(it), whole = true), Modifier.weight(1f)) }
   }
-  Spacer(Modifier.height(Space.md))
+  // Only funds with a known value get the chart. Without one, worth today is just what went in.
+  val fundViews = views.filter { it.second == Kind.MF }.map { it.third }
+  val path = Holdings.fundPath(fundViews)
+  if (path.size >= 2 && fundViews.any { it.gain != null }) FundGrowth(path, fundViews.sumOf { it.value }, today, Modifier.padding(horizontal = Space.lg, vertical = Space.md))
+  else Spacer(Modifier.height(Space.md))
   views.forEachIndexed { i, (h, k, v) ->
-    Column(Modifier.grouped(i, views.size).background(c.surface).pressable({ onOpen(h) }).padding(Space.lg)) {
+    Column(Modifier.grouped(i, views.size).then(morph(h)).background(c.surface).pressable({ onOpen(h) }).padding(Space.lg)) {
       Row(verticalAlignment = Alignment.CenterVertically) {
         com.rupibook.app.ui.components.RoundIcon(k.icon())
         Column(Modifier.weight(1f).padding(horizontal = Space.md)) {
@@ -159,6 +170,66 @@ fun HoldingsCard(holdings: List<HoldingEntity>, onImport: () -> Unit = {}, onOpe
     }
   }
   ImportLink(onImport, Modifier.padding(horizontal = Space.lg))
+}
+
+/**
+ * Money put into funds, one step per SIP, drawn from left to right. At today a bar rises from what went in
+ * to what it is worth, and the dot pops. There is no price history on the phone, so nothing in between is guessed.
+ */
+@Composable
+private fun FundGrowth(path: List<Pair<LocalDate, Long>>, worth: Long, today: LocalDate, modifier: Modifier = Modifier) {
+  val c = rupi
+  val drawn = remember { androidx.compose.animation.core.Animatable(0f) }
+  LaunchedEffect(Unit) { drawn.animateTo(1f, androidx.compose.animation.core.tween(1400, 150, com.rupibook.app.ui.theme.Motion.EaseOut)) }
+  val putIn = path.last().second
+  val gain = worth - putIn
+  RCard(modifier.fillMaxWidth()) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+      Text("Your funds", style = RupiType.bodyStrong, color = c.text1, modifier = Modifier.weight(1f))
+      Text("Since ${path.first().first.format(java.time.format.DateTimeFormatter.ofPattern("MMM yyyy"))}", style = RupiType.caption, color = c.text2)
+    }
+    androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(132.dp).padding(top = Space.lg, bottom = Space.sm)
+      .semantics { contentDescription = "Funds: ${money(putIn, whole = true)} put in, worth ${money(worth, whole = true)} today" }) {
+      val first = path.first().first
+      val days = java.time.temporal.ChronoUnit.DAYS.between(first, today).coerceAtLeast(1).toFloat()
+      val top = maxOf(putIn, worth) * 1.08f
+      val endX = size.width - 8.dp.toPx()
+      fun x(d: LocalDate) = endX * java.time.temporal.ChronoUnit.DAYS.between(first, d) / days
+      fun y(p: Long) = size.height * (1f - p / top)
+      val stairs = androidx.compose.ui.graphics.Path().apply {
+        moveTo(0f, y(path.first().second))
+        path.zipWithNext().forEach { (a, b) -> lineTo(x(b.first), y(a.second)); lineTo(x(b.first), y(b.second)) }
+        lineTo(endX, y(putIn))
+      }
+      val fill = androidx.compose.ui.graphics.Path().apply { addPath(stairs); lineTo(endX, size.height); lineTo(0f, size.height); close() }
+      clipRect(right = size.width * drawn.value) {
+        drawPath(fill, c.text1.copy(alpha = 0.06f))
+        drawPath(stairs, c.text1, style = androidx.compose.ui.graphics.drawscope.Stroke(2.5f * density, cap = androidx.compose.ui.graphics.StrokeCap.Round,
+          join = androidx.compose.ui.graphics.StrokeJoin.Round))
+      }
+      // The gain bar grows once the line reaches today.
+      val rise = ((drawn.value - 0.85f) / 0.15f).coerceIn(0f, 1f)
+      if (rise > 0f) {
+        val from = y(putIn); val to = from + (y(worth) - from) * rise
+        drawLine(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(c.chartTo, c.chartFrom), startY = minOf(from, to), endY = maxOf(from, to)),
+          Offset(endX, from), Offset(endX, to), 10.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+      }
+      val pop = com.rupibook.app.ui.components.popScale(drawn.value, 0.97f, 0.03f)
+      if (pop > 0f) { drawCircle(c.surface, 6.dp.toPx() * pop, Offset(endX, y(worth))); drawCircle(c.text1, 3.5f.dp.toPx() * pop, Offset(endX, y(worth))) }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(Space.lg)) {
+      Legend(c.text1, "Put in ${money(putIn, whole = true)}")
+      Legend(c.chartTo, (if (gain < 0) "Down " else "Up ") + money(kotlin.math.abs(gain), whole = true))
+    }
+  }
+}
+
+@Composable
+private fun Legend(dot: androidx.compose.ui.graphics.Color, text: String) {
+  Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+    Text(text, style = RupiType.caption, color = rupi.text2, modifier = Modifier.padding(start = Space.sm))
+  }
 }
 
 /** A small grey tile with a label over one number. */
@@ -212,12 +283,10 @@ fun HoldingSheet(existing: HoldingEntity?, toast: ToastState, onClose: () -> Uni
   val unitsAtOpen = rememberSaveable { units }
   var query by rememberSaveable { mutableStateOf("") }
   var busy by remember { mutableStateOf(false) }
-  var marking by remember { mutableStateOf(false) }
   val newId = remember { UUID.randomUUID() }
   val nav = RupiBookApplication.instance.container.nav
   val funds by nav.funds.collectAsState()
   LaunchedEffect(kind) { if (kind == Kind.MF) nav.refresh() }
-  val txns by remember { store.holdingTxns() }.collectAsState(emptyList())
 
   fun terms() = buildJsonObject {
     put("version", 1)
@@ -331,50 +400,6 @@ fun HoldingSheet(existing: HoldingEntity?, toast: ToastState, onClose: () -> Uni
           FieldLabel("Coupon paid")
           ChipRail(listOf(12, 4, 2, 1), { it == perYear }, { mapOf(12 to "Monthly", 4 to "Quarterly", 2 to "Half-yearly", 1 to "Yearly")[it]!! }, { perYear = it })
         }
-        val mine = txns.filter { it.holdingId == existing?.id && it.type in PAYOUT_TYPES }
-        val received = mine.mapNotNull { e -> runCatching { Holdings.Received(e.id, LocalDate.parse(e.occurredOn), e.amount) }.getOrNull() }
-        // Last month onward, so a payout that just arrived can still be marked. Older rows only add up in the total.
-        val shown = Holdings.rows(view.schedule, received).filter { !it.date.isBefore(today.minusMonths(1)) }
-        val got = received.sumOf { it.amountPaise }
-        if (problem == null && (shown.isNotEmpty() || got > 0)) {
-          FieldLabel("Payouts")
-          Column(Modifier.padding(horizontal = Space.lg)) {
-            if (got > 0) Text("Received so far ${money(got)}", style = RupiType.caption, color = c.text2)
-            shown.take(12).forEach { r ->
-              val entity = r.received?.let { rc -> mine.firstOrNull { it.id == rc.id } }
-              val canMark = existing != null && entity == null && !r.date.isAfter(today.plusDays(7))
-              val tap: (() -> Unit)? = when {
-                marking -> null
-                entity != null -> { -> marking = true; scope.safeLaunch(toast, finally = { marking = false }) {
-                  store.unmarkReceived(entity)
-                  RupiBookApplication.instance.container.finance.syncInBackground()
-                  toast.show("Marked as not received", "Undo" to { store.markReceived(entity); RupiBookApplication.instance.container.finance.syncInBackground() })
-                } }
-                canMark -> { -> marking = true; scope.safeLaunch(toast, finally = { marking = false }) {
-                  val now = Clock.System.now()
-                  // The last payout carries the principal back. principal_return keeps it from counting as income.
-                  val principal = view.schedule.firstOrNull { it.date == r.date }?.principalPaise ?: 0
-                  val type = if (principal > 0) "principal_return" else if (kind == Kind.BOND) "coupon" else "interest_payout"
-                  val t = HoldingTxnEntity(UUID.randomUUID(), existing!!.bookId, existing.id, type,
-                    r.date.toString(), r.amountPaise, createdAt = now, updatedAt = now)
-                  store.markReceived(t)
-                  RupiBookApplication.instance.container.finance.syncInBackground()
-                  toast.show("Marked ${money(r.amountPaise)} as received", "Undo" to { store.unmarkReceived(t); RupiBookApplication.instance.container.finance.syncInBackground() })
-                } }
-                else -> null
-              }
-              Row(Modifier.fillMaxWidth().pressable(tap).padding(vertical = Space.xs), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                  Text(r.date.format(dayFmt), style = RupiType.body, color = c.text2)
-                  if (entity != null) Text("Received", style = RupiType.caption, color = c.brand)
-                  else if (canMark) Text("Tap when it arrives", style = RupiType.caption, color = c.text3)
-                }
-                Text(money(r.amountPaise), style = RupiType.body, color = c.text1)
-              }
-            }
-            if (shown.size > 12) Text("and ${shown.size - 12} more", style = RupiType.caption, color = c.text3)
-          }
-        }
         Spacer(Modifier.height(Space.md))
         Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.md), verticalAlignment = Alignment.CenterVertically) {
           if (existing != null) Text("Delete", style = RupiType.bodyStrong, color = c.danger, modifier = Modifier.pressable({
@@ -399,9 +424,110 @@ fun HoldingSheet(existing: HoldingEntity?, toast: ToastState, onClose: () -> Uni
           })
         }
       }
-      // The app's own message line sits under this sheet's window. Payout marks keep the sheet open, so Undo shows here.
+      // The app's own message line sits under this sheet's window, so errors while the sheet is open show here.
       ToastHost(toast, Modifier.align(Alignment.TopCenter))
     }
+  }
+}
+
+/**
+ * One holding on its own page. Its row on Money grows into the card at the top. Payouts are marked here,
+ * the form to change the terms opens from the pinned button.
+ */
+@OptIn(androidx.compose.animation.ExperimentalSharedTransitionApi::class)
+@Composable
+fun HoldingPage(
+  h: HoldingEntity, shared: androidx.compose.animation.SharedTransitionScope, scope: androidx.compose.animation.AnimatedVisibilityScope,
+  toast: ToastState, contentPadding: androidx.compose.foundation.layout.PaddingValues, onEdit: (HoldingEntity) -> Unit, onClose: () -> Unit,
+) {
+  val c = rupi
+  val today = LocalDate.now()
+  val nav = RupiBookApplication.instance.container.nav
+  val funds by nav.funds.collectAsState()
+  val k = Kind.of(h.type) ?: return
+  val t = termsOf(h)
+  val v = Holdings.view(k, t, today, navOf(t, funds))
+  androidx.activity.compose.BackHandler(onBack = onClose)
+  Column(Modifier.fillMaxSize().padding(top = contentPadding.calculateTopPadding(), bottom = contentPadding.calculateBottomPadding())) {
+    Row(Modifier.fillMaxWidth().padding(end = Space.lg), verticalAlignment = Alignment.CenterVertically) {
+      IconButton(Lucide.ArrowLeft, "Back to Money", onClose)
+      Text("Investments", style = RupiType.title, color = c.text1)
+    }
+    Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+      Column(Modifier.padding(horizontal = Space.lg, vertical = Space.md).cardMorph(h.id, shared, scope).clip(RoundedCornerShape(Radius.card))
+        .background(c.surface).padding(Space.xl).fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+          com.rupibook.app.ui.components.RoundIcon(k.icon())
+          Column(Modifier.weight(1f).padding(start = Space.md)) {
+            Text(h.name, style = RupiType.bodyStrong, color = c.text1)
+            Text(listOfNotNull(k.label, h.institution).joinToString(", "), style = RupiType.caption, color = c.text2)
+          }
+        }
+        Text(money(v.value), style = RupiType.hero, color = c.text1, modifier = Modifier.padding(top = Space.xl))
+        Text("${money(v.invested)} put in, ${if (k == Kind.MF) "worth today" else "worth at maturity"}", style = RupiType.caption, color = c.text2)
+        val next = v.next?.let { "Next ${money(it.interestPaise + it.principalPaise)} on ${it.date.format(dayFmt)}" }
+          ?: v.nextSip?.let { "Next SIP on ${it.format(dayFmt)}" }
+        if (next != null) Text(next, style = RupiType.bodyStrong, color = c.text1, modifier = Modifier.padding(top = Space.lg))
+        v.gain?.let { Text(gainText(it, v.yearlyReturn), style = RupiType.caption, color = c.text2) }
+      }
+      if (k == Kind.MF && v.steps.size >= 2 && v.gain != null) FundGrowth(v.steps, v.value, today, Modifier.padding(horizontal = Space.lg, vertical = Space.sm))
+      Payouts(h, k, v, toast)
+    }
+    PrimaryButton("Edit investment", { onEdit(h) }, Modifier.padding(horizontal = Space.lg, vertical = Space.md))
+  }
+}
+
+/** The payout dates of a saved holding. Tap one when the money arrives, tap again to undo. */
+@Composable
+private fun Payouts(existing: HoldingEntity, kind: Kind, view: Holdings.View, toast: ToastState) {
+  val c = rupi
+  val store = RupiBookApplication.instance.container.money
+  val scope = rememberCoroutineScope()
+  val today = LocalDate.now()
+  var marking by remember { mutableStateOf(false) }
+  val txns by remember { store.holdingTxns() }.collectAsState(emptyList())
+  val mine = txns.filter { it.holdingId == existing.id && it.type in PAYOUT_TYPES }
+  val received = mine.mapNotNull { e -> runCatching { Holdings.Received(e.id, LocalDate.parse(e.occurredOn), e.amount) }.getOrNull() }
+  // Last month onward, so a payout that just arrived can still be marked. Older rows only add up in the total.
+  val shown = Holdings.rows(view.schedule, received).filter { !it.date.isBefore(today.minusMonths(1)) }
+  val got = received.sumOf { it.amountPaise }
+  if (shown.isEmpty() && got <= 0) return
+  FieldLabel("Payouts")
+  RCard(Modifier.padding(horizontal = Space.lg).fillMaxWidth(), padding = androidx.compose.foundation.layout.PaddingValues(horizontal = Space.lg, vertical = Space.md)) {
+    if (got > 0) Text("Received so far ${money(got)}", style = RupiType.caption, color = c.text2, modifier = Modifier.padding(bottom = Space.xs))
+    shown.take(12).forEach { r ->
+      val entity = r.received?.let { rc -> mine.firstOrNull { it.id == rc.id } }
+      val canMark = entity == null && !r.date.isAfter(today.plusDays(7))
+      val tap: (() -> Unit)? = when {
+        marking -> null
+        entity != null -> { -> marking = true; scope.safeLaunch(toast, finally = { marking = false }) {
+          store.unmarkReceived(entity)
+          RupiBookApplication.instance.container.finance.syncInBackground()
+          toast.show("Marked as not received", "Undo" to { store.markReceived(entity); RupiBookApplication.instance.container.finance.syncInBackground() })
+        } }
+        canMark -> { -> marking = true; scope.safeLaunch(toast, finally = { marking = false }) {
+          val now = Clock.System.now()
+          // The last payout carries the principal back. principal_return keeps it from counting as income.
+          val principal = view.schedule.firstOrNull { it.date == r.date }?.principalPaise ?: 0
+          val type = if (principal > 0) "principal_return" else if (kind == Kind.BOND) "coupon" else "interest_payout"
+          val t = HoldingTxnEntity(UUID.randomUUID(), existing.bookId, existing.id, type, r.date.toString(), r.amountPaise, createdAt = now, updatedAt = now)
+          store.markReceived(t)
+          RupiBookApplication.instance.container.finance.syncInBackground()
+          toast.show("Marked ${money(r.amountPaise)} as received", "Undo" to { store.unmarkReceived(t); RupiBookApplication.instance.container.finance.syncInBackground() })
+        } }
+        else -> null
+      }
+      Row(Modifier.fillMaxWidth().pressable(tap).padding(vertical = Space.sm), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+          Text(r.date.format(dayFmt), style = RupiType.body, color = c.text1)
+          if (entity != null) Text("Received", style = RupiType.caption, color = c.text2)
+          else if (canMark) Text("Tap when it arrives", style = RupiType.caption, color = c.text3)
+        }
+        if (entity != null) Icon(Lucide.Check, contentDescription = null, tint = c.text1, modifier = Modifier.padding(end = Space.sm).size(16.dp))
+        Text(money(r.amountPaise), style = RupiType.bodyStrong, color = c.text1)
+      }
+    }
+    if (shown.size > 12) Text("and ${shown.size - 12} more", style = RupiType.caption, color = c.text3)
   }
 }
 

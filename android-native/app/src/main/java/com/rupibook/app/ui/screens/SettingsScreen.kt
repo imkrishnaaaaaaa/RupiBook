@@ -173,7 +173,7 @@ fun SettingsScreen(session: Session, data: BookData, theme: ThemeMode, onTheme: 
           is SyncState.Failed -> "Sync failed: ${s.message}"
         },
         Lucide.RefreshCw, chevron = false, hintColor = if (sync is SyncState.Failed) c.danger else c.text2,
-      ) { scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } }
+      ) { if (sync !is SyncState.Running) scope.launch { toast.during("Syncing…", "Synced") { f.syncOrThrow() } } }
       NavRow(
         "Back up now",
         when {

@@ -16,6 +16,7 @@ import io.ktor.client.request.put
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readRawBytes
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -196,6 +197,14 @@ class Supabase(private val store: SessionStore, engine: io.ktor.client.engine.Ht
       auth(); contentType(ContentType.Application.Json)
       setBody(body.toString())
     }.ok()
+  }
+
+  /** A file from a private Storage bucket, or null when it is not there or not allowed. Network and server errors throw. */
+  suspend fun download(path: String): ByteArray? {
+    val res = http.get("$base/storage/v1/object/authenticated/$path") { auth() }
+    if (res.status.value in 400..499) return null
+    if (!res.status.isSuccess()) throw SupabaseException("Server said ${res.status.value}", res.status.value)
+    return res.readRawBytes()
   }
 
   private suspend fun HttpResponse.ok(): String {
