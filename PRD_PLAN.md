@@ -1413,6 +1413,7 @@ Pass the scanned QR text to the pay app unchanged. Verified merchant QRs carry a
 - The AI can add or fill data when asked (owner decision). Examples: "add 250 for chai today, UPI" or "fill my HDFC Millennia benefits". The AI only suggests. The app shows a card with Save, Edit and Cancel. Nothing saves without the owner's tap, and every AI save can be undone.
 - Privacy: free AI tiers may keep messages to improve their models. Google says this for the Gemini free tier. Send totals and names, never account numbers, full card numbers or raw SMS text. Each answer has a "what the AI saw" view.
 - Free limits per day exist and change. When a limit is hit, show it plainly and suggest switching provider.
+- Name (owner decision 2026-12-03): the assistant is called OrbAit. Its mark joins two ideas from logo round 1: coins orbiting between the rings (07 Orbit) and echo rings flowing out of the core (10 Ripple). The same moving mark is the chat avatar, the "thinking" loader and the nav bar tab. The design file is docs/design/rupibook-marks.html, page 2. The owner picked version C, "Chase": two coins share one orbit, one speeds up and slows down, so they meet and part. The mark is static everywhere, including the nav bar. It moves only while a conversation answer is loading, and goes back to the static mark once the answer arrives.
 
 #### 13.23.5 Extras (owner picked all four)
 

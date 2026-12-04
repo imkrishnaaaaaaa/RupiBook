@@ -142,7 +142,7 @@ fun WelcomeStory(onDone: () -> Unit) {
     if (still) { onDone(); return }
     scope.launch {
       hole.snapTo(0.001f)
-      hole.animateTo(1f, tween(620, easing = FastOutSlowInEasing))
+      hole.animateTo(1f, tween(740, easing = FastOutSlowInEasing))
       onDone()
     }
   }
@@ -210,7 +210,7 @@ fun StoryReel(modifier: Modifier = Modifier) {
   LaunchedEffect(pager.settledPage, still) {
     if (still) return@LaunchedEffect
     delay(3800)
-    pager.animateScrollToPage(pager.settledPage + 1, animationSpec = tween(700, easing = FastOutSlowInEasing))
+    pager.animateScrollToPage(pager.settledPage + 1, animationSpec = tween(840, easing = FastOutSlowInEasing))
   }
   BoxWithConstraints(modifier.fillMaxWidth().clearAndSetSemantics {}) {
     if (maxHeight < 220.dp) return@BoxWithConstraints
@@ -237,7 +237,7 @@ private fun Modifier.fitHeight() = layout { measurable, constraints ->
   layout(p.width, h) { p.placeWithLayer(0, (h - p.height) / 2) { scaleX = s; scaleY = s } }
 }
 
-private fun rise(order: Int) =slideInVertically(tween(480, 120 + order * 90, Motion.EaseOut)) { it / 2 } + fadeIn(tween(360, 120 + order * 90))
+private fun rise(order: Int) =slideInVertically(tween(580, 120 + order * 90, Motion.EaseOut)) { it / 2 } + fadeIn(tween(430, 120 + order * 90))
 
 /** A dotted path with one dot per slide and a bigger dot that travels along it as you swipe. */
 @Composable
@@ -262,7 +262,7 @@ private fun inr(n: Int) = "₹" + NumberFormat.getIntegerInstance(Locale("en", "
 private fun LoggedArt(play: Boolean) {
   val c = rupi
   val rows = listOf(Triple("Coffee", "Blue Tokai", 180), Triple("Groceries", "Big Basket", 1240), Triple("Fuel", "Indian Oil", 2000))
-  val total by animateIntAsState(if (play) rows.sumOf { it.third } else 0, tween(900, 450, Motion.EaseOut), label = "total")
+  val total by animateIntAsState(if (play) rows.sumOf { it.third } else 0, tween(1080, 540, Motion.EaseOut), label = "total")
   Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
     Text("This month", style = RupiType.caption, color = c.text2)
     Text(inr(total), style = RupiType.hero, color = c.text1, modifier = Modifier.padding(bottom = Space.md))
@@ -305,7 +305,7 @@ private fun CardArt(play: Boolean) {
       Text("••••  4821", style = RupiType.title, color = Color.White, modifier = Modifier.align(Alignment.BottomStart))
     }
     listOf("5% back on food orders", "1% back on everything else").forEachIndexed { i, line ->
-      AnimatedVisibility(play, enter = slideInVertically(tween(420, 300 + i * 150, Motion.EaseOut)) { it } + fadeIn(tween(300, 300 + i * 150))) {
+      AnimatedVisibility(play, enter = slideInVertically(tween(500, 300 + i * 150, Motion.EaseOut)) { it } + fadeIn(tween(360, 300 + i * 150))) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Box(Modifier.size(24.dp).clip(CircleShape).background(c.surface2), contentAlignment = Alignment.Center) {
             Icon(Lucide.Check, contentDescription = null, tint = c.text1, modifier = Modifier.size(14.dp))
@@ -322,7 +322,7 @@ private fun CardArt(play: Boolean) {
 private fun GrowArt(play: Boolean) {
   val c = rupi
   val drawn = remember { Animatable(0f) }
-  LaunchedEffect(play) { if (play) drawn.animateTo(1f, tween(1300, 200, Motion.EaseOut)) }
+  LaunchedEffect(play) { if (play) drawn.animateTo(1f, tween(1560, 240, Motion.EaseOut)) }
   // Points as share of width and height, rising with small dips like a real fund.
   val pts = listOf(0f to 0.92f, 0.16f to 0.8f, 0.3f to 0.84f, 0.46f to 0.6f, 0.6f to 0.64f, 0.76f to 0.36f, 0.88f to 0.3f, 1f to 0.08f)
   Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.md)) {
@@ -363,7 +363,7 @@ private fun PrivateArt(play: Boolean) {
       ) { ok -> StoryIcon(if (ok) Lucide.ShieldCheck else Lucide.Lock) }
     }
     listOf("Only you can see it", "Same data on phone and web").forEachIndexed { i, line ->
-      AnimatedVisibility(safe, enter = fadeIn(tween(300, 200 + i * 150)) + slideInVertically(tween(420, 200 + i * 150, Motion.EaseOut)) { it }) {
+      AnimatedVisibility(safe, enter = fadeIn(tween(360, 200 + i * 150)) + slideInVertically(tween(500, 200 + i * 150, Motion.EaseOut)) { it }) {
         Text(line, style = RupiType.bodyStrong, color = c.text1)
       }
     }
@@ -390,7 +390,7 @@ private fun BudgetArt(play: Boolean) {
   val limit = 40000
   val fill = remember { Animatable(0f) }
   var alert by remember { mutableStateOf(false) }
-  LaunchedEffect(play) { if (play) { fill.animateTo(0.72f, tween(1200, 200, Motion.EaseOut)); alert = true } }
+  LaunchedEffect(play) { if (play) { fill.animateTo(0.72f, tween(1440, 240, Motion.EaseOut)); alert = true } }
   val mark by animateFloatAsState(if (alert) 1f else 0f, Motion.bounce(), label = "mark")
   Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xl)) {
     Box(Modifier.size(208.dp), contentAlignment = Alignment.Center) {
@@ -424,7 +424,7 @@ private fun WhereArt(play: Boolean) {
   // Chart colour is allowed in content. The two chart colours, then each one faded toward the page, stay apart in both themes.
   val colors = listOf(c.chartFrom, c.chartTo, androidx.compose.ui.graphics.lerp(c.chartFrom, c.bg, 0.5f), androidx.compose.ui.graphics.lerp(c.chartTo, c.bg, 0.5f))
   val drawn = remember { Animatable(0f) }
-  LaunchedEffect(play) { if (play) drawn.animateTo(1f, tween(1300, 200, Motion.EaseOut)) }
+  LaunchedEffect(play) { if (play) drawn.animateTo(1f, tween(1560, 240, Motion.EaseOut)) }
   Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xl)) {
     Box(Modifier.size(208.dp), contentAlignment = Alignment.Center) {
       Canvas(Modifier.fillMaxSize()) {
@@ -451,7 +451,7 @@ private fun WhereArt(play: Boolean) {
           pair.forEachIndexed { k, (name, pct) ->
             val i = r * 2 + k
             AnimatedVisibility(play, Modifier.weight(1f),
-              enter = fadeIn(tween(300, 900 + i * 120)) + slideInVertically(tween(420, 900 + i * 120, Motion.EaseOut)) { it / 2 }) {
+              enter = fadeIn(tween(360, 900 + i * 120)) + slideInVertically(tween(500, 900 + i * 120, Motion.EaseOut)) { it / 2 }) {
               Row(Modifier.clip(RoundedCornerShape(Radius.control)).background(c.surface).padding(horizontal = Space.md, vertical = Space.sm),
                 verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(colors[i]))
@@ -472,7 +472,7 @@ private fun BillsArt(play: Boolean) {
   val c = rupi
   val bills = listOf(Triple("Rent", "1 Dec", 22000), Triple("SIP", "5 Dec", 10000), Triple("Card bill", "15 Dec", 8240))
   val walk = remember { Animatable(0f) }
-  LaunchedEffect(play) { if (play) walk.animateTo(1f, tween(1600, 400, LinearEasing)) }
+  LaunchedEffect(play) { if (play) walk.animateTo(1f, tween(1920, 480, LinearEasing)) }
   val pulse = rememberInfiniteTransition(label = "pulse")
   val ring by pulse.animateFloat(0f, 1f, infiniteRepeatable(tween(1400, easing = Motion.EaseOut), RepeatMode.Restart), label = "ring")
   val rowH = 68.dp
@@ -489,7 +489,7 @@ private fun BillsArt(play: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(Space.md)) {
       bills.forEachIndexed { i, (name, day, amount) ->
         val paid = i < bills.lastIndex
-        AnimatedVisibility(play, enter = fadeIn(tween(300, i * 120)) + slideInVertically(tween(420, i * 120, Motion.EaseOut)) { it / 2 }) {
+        AnimatedVisibility(play, enter = fadeIn(tween(360, i * 120)) + slideInVertically(tween(500, i * 120, Motion.EaseOut)) { it / 2 }) {
           Row(Modifier.fillMaxWidth().height(rowH), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(node), contentAlignment = Alignment.Center) {
               if (paid) {
@@ -531,7 +531,7 @@ private fun ScoreArt(play: Boolean) {
   var up by remember { mutableStateOf(false) }
   val pop by animateFloatAsState(if (up) 1f else 0f, Motion.bounce(), label = "pop")
   LaunchedEffect(play) {
-    if (play) { frac.animateTo(0.65f, tween(900, 200, Motion.EaseOut)); delay(300); frac.animateTo(0.77f, Motion.bounce()); up = true }
+    if (play) { frac.animateTo(0.65f, tween(1080, 240, Motion.EaseOut)); delay(300); frac.animateTo(0.77f, Motion.bounce()); up = true }
   }
   Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(Space.xl)) {
     Box(Modifier.fillMaxWidth(0.86f).aspectRatio(2f), contentAlignment = Alignment.BottomCenter) {

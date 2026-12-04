@@ -85,7 +85,7 @@ fun Modifier.introMark(): Modifier {
   val shared = LocalShared.current ?: return this
   val scope = LocalIntro.current ?: return this
   return with(shared) {
-    this@introMark.sharedBounds(rememberSharedContentState("rupi-mark"), scope, boundsTransform = { _, _ -> spring(dampingRatio = 0.8f, stiffness = 260f) })
+    this@introMark.sharedBounds(rememberSharedContentState("rupi-mark"), scope, boundsTransform = { _, _ -> spring(dampingRatio = 0.85f, stiffness = 210f) })
   }
 }
 
@@ -96,7 +96,7 @@ fun Modifier.introEnter(order: Int): Modifier {
   val wait = 280 + order * 70
   return with(scope) {
     this@introEnter.animateEnterExit(
-      enter = slideInVertically(tween(480, wait, Motion.EaseOut)) { it / 2 } + fadeIn(tween(360, wait)),
+      enter = slideInVertically(tween(580, wait, Motion.EaseOut)) { it / 2 } + fadeIn(tween(430, wait)),
       exit = ExitTransition.None,
     )
   }
@@ -114,7 +114,7 @@ fun Intro(signedIn: Boolean, content: @Composable () -> Unit) {
   SharedTransitionLayout {
     AnimatedContent(
       playing,
-      transitionSpec = { fadeIn(tween(420, 160)) togetherWith fadeOut(tween(520)) using SizeTransform(clip = false) },
+      transitionSpec = { fadeIn(tween(500, 190)) togetherWith fadeOut(tween(620)) using SizeTransform(clip = false) },
       label = "intro",
     ) { show ->
       CompositionLocalProvider(LocalShared provides this@SharedTransitionLayout, LocalIntro provides this) {
@@ -143,7 +143,7 @@ private fun AnimatedVisibilityScope.Splash(short: Boolean, onDone: () -> Unit) {
   LaunchedEffect(Unit) {
     shown.forEachIndexed { i, a -> launch { delay(i * 70L); a.animateTo(1f, Motion.bounce()) } }
     // Signed in people open the app many times a day, so their splash is shorter.
-    delay(if (short) 700 else 1150)
+    delay(if (short) 840 else 1380)
     play(Feel.TICK)
     onDone()
   }
@@ -156,8 +156,8 @@ private fun AnimatedVisibilityScope.Splash(short: Boolean, onDone: () -> Unit) {
       Box(
         Modifier.align(Alignment.Center).offset(x = (t.x * 150).dp, y = (t.y * 230 - lift).dp)
           .animateEnterExit(
-            exit = slideOut(tween(520, easing = Motion.EaseOut)) { IntOffset((t.x * it.width * 3).toInt(), (t.y * it.height * 3).toInt()) } +
-              scaleOut(tween(520), targetScale = 1.5f) + fadeOut(tween(380)),
+            exit = slideOut(tween(620, easing = Motion.EaseOut)) { IntOffset((t.x * it.width * 3).toInt(), (t.y * it.height * 3).toInt()) } +
+              scaleOut(tween(620), targetScale = 1.5f) + fadeOut(tween(460)),
           )
           .graphicsLayer { val s = shown[i].value; scaleX = s; scaleY = s; alpha = s.coerceIn(0f, 1f); rotationZ = t.turn }
           .size(68.dp).clip(RoundedCornerShape(22.dp)).background(Color(0xFF1C1C1F)),

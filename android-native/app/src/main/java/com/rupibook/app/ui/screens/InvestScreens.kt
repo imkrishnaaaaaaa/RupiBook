@@ -180,7 +180,7 @@ fun HoldingsCard(
 private fun FundGrowth(path: List<Pair<LocalDate, Long>>, worth: Long, today: LocalDate, modifier: Modifier = Modifier) {
   val c = rupi
   val drawn = remember { androidx.compose.animation.core.Animatable(0f) }
-  LaunchedEffect(Unit) { drawn.animateTo(1f, androidx.compose.animation.core.tween(1400, 150, com.rupibook.app.ui.theme.Motion.EaseOut)) }
+  LaunchedEffect(Unit) { drawn.animateTo(1f, androidx.compose.animation.core.tween(1680, 180, com.rupibook.app.ui.theme.Motion.EaseOut)) }
   val putIn = path.last().second
   val gain = worth - putIn
   RCard(modifier.fillMaxWidth()) {

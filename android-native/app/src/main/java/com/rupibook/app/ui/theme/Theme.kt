@@ -106,16 +106,17 @@ object Space { val xs = 4.dp; val sm = 8.dp; val md = 12.dp; val lg = 16.dp; val
 object Radius { val card = 24.dp; val sheet = 32.dp; val control = 18.dp }
 
 object Motion {
-  // Same curve as the web app's --ease-out.
-  val EaseOut = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
+  // Ease-out cubic. Gentler than a quint curve, so things glide to a stop instead of snapping.
+  val EaseOut = CubicBezierEasing(0.33f, 1f, 0.68f, 1f)
+  // Press feedback stays quick, so a tap never feels late.
   const val PRESS = 150
-  const val SMALL = 220
-  const val PAGE = 300
-  // Web spring stiffness 500, damping 40 gives a damping ratio of about 0.9.
-  fun <T> pill() = spring<T>(dampingRatio = 0.9f, stiffness = 500f)
+  const val SMALL = 260
+  const val PAGE = 360
+  // Damping 0.95 settles with no visible wobble. Lower stiffness means a slower, softer glide.
+  fun <T> pill() = spring<T>(dampingRatio = 0.95f, stiffness = 380f)
   fun <T> press() = spring<T>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium)
-  /** A visible overshoot for things that pop in, like the splash tiles. Use it for big moments only. */
-  fun <T> bounce() = spring<T>(dampingRatio = 0.55f, stiffness = 380f)
+  /** A small overshoot for things that pop in, like the splash tiles. Use it for big moments only. */
+  fun <T> bounce() = spring<T>(dampingRatio = 0.65f, stiffness = 300f)
 }
 
 /**

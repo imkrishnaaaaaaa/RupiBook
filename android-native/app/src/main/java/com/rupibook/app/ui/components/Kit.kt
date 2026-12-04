@@ -301,8 +301,8 @@ fun ToastHost(state: ToastState, modifier: Modifier = Modifier) {
   LaunchedEffect(state.key) {
     if (state.message != null && !state.busy) { state.feel?.let(play); delay(if (state.action != null) 5000 else 2600); state.hide() }
   }
-  val drop = androidx.compose.animation.core.spring<IntOffset>(dampingRatio = 0.72f, stiffness = 380f)
-  val grow = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.72f, stiffness = 380f)
+  val drop = androidx.compose.animation.core.spring<IntOffset>(dampingRatio = 0.8f, stiffness = 300f)
+  val grow = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.8f, stiffness = 300f)
   // Keeps the last text on screen while the capsule animates away.
   val last = remember { LastToast() }
   state.message?.let { last.text = it; last.action = state.action }
@@ -317,7 +317,7 @@ fun ToastHost(state: ToastState, modifier: Modifier = Modifier) {
       Row(
         Modifier.padding(horizontal = Space.xl)
           // The capsule grows or shrinks smoothly when "Syncing…" turns into "Synced".
-          .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f))
+          .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 400f))
           .shadow(12.dp, CircleShape, ambientColor = c.text1.copy(alpha = 0.25f), spotColor = c.text1.copy(alpha = 0.25f))
           .clip(CircleShape).background(if (c.isDark) c.surface3 else c.surface)
           .border(1.dp, c.lineStrong, CircleShape)

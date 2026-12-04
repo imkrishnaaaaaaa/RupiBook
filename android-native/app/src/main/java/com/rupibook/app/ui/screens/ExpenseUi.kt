@@ -68,7 +68,7 @@ fun ExpenseRow(e: ExpenseEntity, data: BookData, onClick: () -> Unit, showDate: 
   LaunchedEffect(state.currentValue) {
     if (state.currentValue == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart) {
       val f = RupiBookApplication.instance.container.finance
-      gone.animateTo(1f, androidx.compose.animation.core.tween(280, easing = com.rupibook.app.ui.theme.Motion.EaseOut))
+      gone.animateTo(1f, androidx.compose.animation.core.tween(340, easing = com.rupibook.app.ui.theme.Motion.EaseOut))
       runCatching { f.deleteExpense(e.id) }
         .onSuccess { toast.show("Deleted ${money(e.amount)}", "Undo" to { f.restoreExpense(e) }, feel = Feel.WARNING) }
         .onFailure { gone.snapTo(0f); state.reset(); toast.show(it.message ?: "Could not delete") }
