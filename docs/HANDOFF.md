@@ -1,4 +1,4 @@
-# RupiBook Android handoff
+# Nivi Android handoff
 
 Read this first, then `PRD_PLAN.md` (top progress table and Part 13) and `docs/android-review.md` section 16.
 Last updated 2026-12-02.
@@ -65,8 +65,8 @@ Upgrade order if ever needed: Kotlin and Compose first, then KSP, then AGP. Keep
    ```
 5. The emulator needs KVM: `sudo apt install qemu-kvm`, `sudo adduser $USER kvm`, log out and in, then `ls -l /dev/kvm` must work.
 6. Create the emulator:
-   `avdmanager create avd -n rupi_test -k "system-images;android-36;google_apis_playstore;x86_64" -d pixel_6`
-   Start it with `emulator -avd rupi_test &`. Use this name wherever this file says `avanti_test`.
+   `avdmanager create avd -n nivi_test -k "system-images;android-36;google_apis_playstore;x86_64" -d pixel_6`
+   Start it with `emulator -avd nivi_test &`. Use this name wherever this file says `avanti_test`.
 7. Clone the repo, check out `feat/native-android`, create `android-native/local.properties` with one line `sdk.dir=/home/<you>/Android/Sdk`.
 8. From `android-native/`: `./gradlew :app:assembleDebug`. The wrapper downloads Gradle 8.14.3 and every library version in the table above. Do not change any of them.
 9. On Linux, `~/Library/Android/sdk` in this file means `$ANDROID_HOME`.
@@ -93,7 +93,7 @@ All from `android-native/`:
 
 ## Room database rules
 
-- Current version 6. AutoMigrations 2 to 3, 3 to 4, 4 to 5, 5 to 6. Schemas in `android-native/app/schemas/com.rupibook.app.data.local.AppDatabase/`.
+- Current version 6. AutoMigrations 2 to 3, 3 to 4, 4 to 5, 5 to 6. Schemas in `android-native/app/schemas/com.nivi.app.data.local.AppDatabase/`.
 - When you change an entity, bump the version and add the AutoMigration in the same change, before any build. A build in between rewrites the old schema JSON and makes the migration test pass falsely. Check `git diff` on the old schema file after building, it must be empty.
 - Add a `migrateNToN+1KeepsRows` test each time.
 
@@ -101,10 +101,10 @@ All from `android-native/`:
 
 - AVD `avanti_test` works (arm64, host GPU, 60 Hz only). `Pixel_9` fails with "unknown skin".
 - Start: `~/Library/Android/sdk/emulator/emulator -avd avanti_test &`, then `adb devices` until it shows `device`.
-- Install and open: `adb install -r app/build/outputs/apk/debug/app-debug.apk` then `adb shell am start -n com.rupibook.native/com.rupibook.app.MainActivity`.
+- Install and open: `adb install -r app/build/outputs/apk/debug/app-debug.apk` then `adb shell am start -n com.nivi.app/com.nivi.app.MainActivity`.
 - Cold start takes about 25 s before taps work.
-- Demo mode (debug builds only): on the login screen tap the "RupiBook" title. Demo never talks to the server, so it can not prove sync. Use `SyncTest` for that.
-- Reset app data: `adb shell pm clear com.rupibook.native`.
+- Demo mode (debug builds only): on the login screen tap the "Nivi" title. Demo never talks to the server, so it can not prove sync. Use `SyncTest` for that.
+- Reset app data: `adb shell pm clear com.nivi.app`.
 - Screen 1080x2400. Bottom tabs at about y=2265: Home x=200, Add x=540, Money x=880. Bell (894,206), avatar for Settings (995,212).
 - An Undo toast lasts 5 s. Tap Undo in the same shell command as the action. A later command is usually too late.
 - `uiautomator dump` hangs while a text box has focus (the blinking cursor). Take a screenshot instead (`adb exec-out screencap -p`).
@@ -133,7 +133,7 @@ All from `android-native/`:
 - Tabs: Home, Add (centre), Money (PRD 13.25). Khata and Ask AI join when built.
 - Sync fixes R1 to R10 from `docs/android-review.md` section 16. R1 was critical: every phone upload sent "₹123" and the server refused it.
 - Sync tests against a fake server, migration tests, cleanup test, backup test.
-- Weekly backup: JSON of every phone table in `Downloads/RupiBook`, newest 4 kept, "Back up now" in Settings. No restore screen.
+- Weekly backup: JSON of every phone table in `Downloads/Nivi`, newest 4 kept, "Back up now" in Settings. No restore screen.
 - UX: swipe left to delete with Undo, "Discard changes?" on the edit sheets, layouts checked at 2x text, "Set balance" or "Set amount owed" on accounts never set.
 - Investments first version: Money tab card plus an add and edit sheet for FD, RD, bond and SIP with payout schedule, on the live `holdings` table from migration 003 (Room version 5).
 - Smoothness: highest refresh rate requested, baseline profile installer.

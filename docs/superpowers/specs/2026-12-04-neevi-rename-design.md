@@ -1,10 +1,10 @@
-# Rename RupiBook to Neevi, with the new logo and app icon
+# Rename RupiBook to Nivi, with the new logo and app icon
 
 Date: 2026-12-04. Branch: feat/native-android.
 
 ## Intent
 
-The app is no longer called RupiBook. Its new name is Neevi (Telugu for "it's yours"). The owner wants the name and the new mark everywhere in the code: what users see, and the hidden names in code, build files and scripts. The owner treats this as the first release: nothing old is kept for compatibility, and the retired web app is removed. Database, Supabase project and repo renames come later, as a separate step.
+The app is no longer called RupiBook. Its new name is Nivi. The owner first picked Neevi (Telugu for "it's yours"), then changed it to the shorter Nivi on 2026-12-04. The owner wants the name and the new mark everywhere in the code: what users see, and the hidden names in code, build files and scripts. The owner treats this as the first release: nothing old is kept for compatibility, and the retired web app is removed. Database, Supabase project and repo renames come later, as a separate step.
 
 The new mark is the Shrivatsa endless knot drawn as one solid line with true over and under crossings. Design source: docs/design/rupibook-marks.html, page 5.
 
@@ -15,9 +15,9 @@ The new mark is the Shrivatsa endless knot drawn as one solid line with true ove
 ## Goals
 
 - No user can see "RupiBook" or the old two-ring mark anywhere in the Android app.
-- The old web app (app/: the React site and its Capacitor phone wrapper) is deleted from this branch. Owner decision, 2026-12-04. The native Android app is the only Neevi app.
+- The old web app (app/: the React site and its Capacitor phone wrapper) is deleted from this branch. Owner decision, 2026-12-04. The native Android app is the only Nivi app.
 - No code, build file, script or living doc says RupiBook, except the items under Non-goals.
-- The Android app gets a new identity: application ID com.neevi.app. Owner decision, 2026-12-04.
+- The Android app gets a new identity: application ID com.nivi.app. Owner decision, 2026-12-04.
 - The build stays green after each layer: unit tests, lint, the CI font check.
 
 ## Non-goals (later, with the new Supabase project)
@@ -53,32 +53,32 @@ The new mark is the Shrivatsa endless knot drawn as one solid line with true ove
 - Docs that describe the web app or point into app/ say it was retired (PRD_PLAN.md folder map, docs/SUPABASE_SETUP.md CSV import section).
 
 ### App identity
-- applicationId com.rupibook.native becomes com.neevi.app. The phone treats it as a new app.
+- applicationId com.rupibook.native becomes com.nivi.app. The phone treats it as a new app.
 - Because the app ID is new, the new app starts with an empty private folder. Nothing on the phone carries over, so no move-over code is needed for the database file, preferences or background jobs. Data comes back from Supabase on sign in. The owner lets the old app finish syncing before uninstalling it.
-- Kotlin package and namespace com.rupibook.app become com.neevi.app, in main, test and androidTest.
+- Kotlin package and namespace com.rupibook.app become com.nivi.app, in main, test and androidTest.
 - The Room schema folder android-native/app/schemas/com.rupibook.app.data.local.AppDatabase moves to the new class name. Room finds old schemas by the database class's full name, and the AutoMigrations need them. Database version and migrations stay as they are.
-- Sign-in deep link com.rupibook.app://auth/callback becomes com.neevi.app://auth/callback, in the manifest and in Supabase.kt.
+- Sign-in deep link com.rupibook.app://auth/callback becomes com.nivi.app://auth/callback, in the manifest and in Supabase.kt.
 
 ### Visible names
 - app_name string, the sign-in screen title, the intro mark's screen reader label, and every user-facing sentence that says RupiBook.
 
 ### Hidden names
-- Application class RupiBookApplication becomes NeeviApplication.
-- Theme style Theme.RupiBook becomes Theme.Neevi.
-- Design token names: every identifier that starts with Rupi or rupi (for example RupiType, RupiColors, RupiTheme, the rupi colour accessor) gets the Neevi or neevi prefix. The CI font check message changes to match.
-- Stored names: database file rupibook.db becomes neevi.db. Work names rupibook_reminders, rupibook_backup, rupibook_sync become neevi_reminders, neevi_backup, neevi_sync. Safe because of the new app ID.
-- Backup: folder Neevi, file name neevi-backup-<time>.json, JSON field "app": "Neevi". There is no restore code today, so old backup files need no reader change.
-- Demo login email demo@rupibook.local becomes demo@neevi.local.
-- settings.gradle.kts rootProject.name becomes Neevi.
-- Shared element key "rupi-mark" becomes "neevi-mark".
+- Application class RupiBookApplication becomes NiviApplication.
+- Theme style Theme.RupiBook becomes Theme.Nivi.
+- Design token names: every identifier that starts with Rupi or rupi (for example RupiType, RupiColors, RupiTheme, the rupi colour accessor) gets the Nivi or nivi prefix. The CI font check message changes to match.
+- Stored names: database file rupibook.db becomes nivi.db. Work names rupibook_reminders, rupibook_backup, rupibook_sync become nivi_reminders, nivi_backup, nivi_sync. Safe because of the new app ID.
+- Backup: folder Nivi, file name nivi-backup-<time>.json, JSON field "app": "Nivi". There is no restore code today, so old backup files need no reader change.
+- Demo login email demo@rupibook.local becomes demo@nivi.local.
+- settings.gradle.kts rootProject.name becomes Nivi.
+- Shared element key "rupi-mark" becomes "nivi-mark".
 
 ### Signing
-- build.gradle.kts reads NEEVI_KEYSTORE_FILE, NEEVI_KEYSTORE_PASSWORD, NEEVI_KEY_ALIAS, NEEVI_KEY_PASSWORD. No fallback to the old names (first release).
-- The release workflow passes secrets.NEEVI_KEYSTORE_PASSWORD, secrets.NEEVI_KEY_ALIAS, secrets.NEEVI_KEY_PASSWORD. The keystore secret KEYSTORE_BASE64 keeps its name. The keystore temp file becomes neevi-release.keystore.
+- build.gradle.kts reads NIVI_KEYSTORE_FILE, NIVI_KEYSTORE_PASSWORD, NIVI_KEY_ALIAS, NIVI_KEY_PASSWORD. No fallback to the old names (first release).
+- The release workflow passes secrets.NIVI_KEYSTORE_PASSWORD, secrets.NIVI_KEY_ALIAS, secrets.NIVI_KEY_PASSWORD. The keystore secret KEYSTORE_BASE64 keeps its name. The keystore temp file becomes nivi-release.keystore.
 - A release build fails until the owner adds those 3 secrets (owner step 3).
 
 ### Logo in the Android app
-- One composable, NeeviMark(size, color, modifier, tie: Float = 1f), replaces RupiMark in all three places it appears today: the intro splash, the sign-in screen, the story screens.
+- One composable, NiviMark(size, color, modifier, tie: Float = 1f), replaces RupiMark in all three places it appears today: the intro splash, the sign-in screen, the story screens.
 - It draws the knot from fixed path data produced by the same geometry as the design file (knot4.py): 9 pieces on a 256 grid, stroke width 12 on that grid, butt ends, round joins. The path data lives in Kotlin as constants.
 - tie runs from 0 to 1. At tie = t, each piece shows the part of its length the moving tip has reached (the tip moves with an ease in and out), and the whole mark turns from -28 degrees and grows from 90 percent to full, easing out. tie = 1 is the still mark.
 ### Opening splash (owner request, 2026-12-04, modelled on the Whatnot splash)
@@ -99,12 +99,12 @@ The new mark is the Shrivatsa endless knot drawn as one solid line with true ove
 
 ## Owner steps after the code change (cannot be done in code)
 
-1. Supabase dashboard, Auth, URL configuration: add com.neevi.app://auth/callback to the redirect URLs. Remove com.rupibook.app://auth/callback once RupiBook is uninstalled.
-2. Google Cloud console: rename the OAuth consent screen app name to Neevi, so the Google sign-in page says Neevi.
-3. GitHub secrets: add NEEVI_KEYSTORE_PASSWORD, NEEVI_KEY_ALIAS, NEEVI_KEY_PASSWORD (same values as the RUPIBOOK_ ones), then delete the RUPIBOOK_ ones. Needed before the next release build.
+1. Supabase dashboard, Auth, URL configuration: add com.nivi.app://auth/callback to the redirect URLs. Remove com.rupibook.app://auth/callback once RupiBook is uninstalled.
+2. Google Cloud console: rename the OAuth consent screen app name to Nivi, so the Google sign-in page says Nivi.
+3. GitHub secrets: add NIVI_KEYSTORE_PASSWORD, NIVI_KEY_ALIAS, NIVI_KEY_PASSWORD (same values as the RUPIBOOK_ ones), then delete the RUPIBOOK_ ones. Needed before the next release build.
 4. Cloudflare: delete or pause the rupibook worker, since the web app is gone.
-5. On the phone: open RupiBook, let it sync, install Neevi, sign in, check the data, then uninstall RupiBook.
-6. If you sign release builds on your laptop: rename your RUPIBOOK_ environment variables to NEEVI_.
+5. On the phone: open RupiBook, let it sync, install Nivi, sign in, check the data, then uninstall RupiBook.
+6. If you sign release builds on your laptop: rename your RUPIBOOK_ environment variables to NIVI_.
 
 ## Left to the builder
 
@@ -123,5 +123,5 @@ The new mark is the Shrivatsa endless knot drawn as one solid line with true ove
 - git grep -i rupi finds only the Non-goals items.
 - app/ no longer exists, and no file outside the Non-goals points into it.
 - Unit tests and lint pass, the CI font check passes.
-- On the emulator: the launcher shows the disc icon with the knot, the app label reads Neevi, the intro ties the knot, the light runs until about 2 s, the knot glides into the sign-in screen, and the sign-in screen shows the bare knot and the word Neevi.
+- On the emulator: the launcher shows the disc icon with the knot, the app label reads Nivi, the intro ties the knot, the light runs until about 2 s, the knot glides into the sign-in screen, and the sign-in screen shows the bare knot and the word Nivi.
 - Splash frame times measured before and after the stutter fix (adb shell dumpsys gfxinfo), with fewer slow frames after.

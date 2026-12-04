@@ -69,12 +69,12 @@ jobs:
           cd android-native
           ./gradlew lint --no-daemon
 
-      # Text sizes come from RupiType only. Any fontSize outside ui/theme fails, including
+      # Text sizes come from NiviType only. Any fontSize outside ui/theme fails, including
       # sizes made by multiplying a style, so the check cannot be dodged by spelling.
       - name: No font sizes outside the theme
         run: |
           if grep -rn "fontSize" android-native/app/src/main/java --include=*.kt | grep -v "/ui/theme/"; then
-            echo "Use a RupiType style instead of setting fontSize."; exit 1
+            echo "Use a NiviType style instead of setting fontSize."; exit 1
           fi
 
       # SMS and notification access belong only in the capture helper app (PRD_PLAN.md 13.4).
@@ -122,24 +122,24 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x ./android-native/gradlew
 
-      # Needs 4 repository secrets: KEYSTORE_BASE64, RUPIBOOK_KEYSTORE_PASSWORD, RUPIBOOK_KEY_ALIAS, RUPIBOOK_KEY_PASSWORD.
+      # Needs 4 repository secrets: KEYSTORE_BASE64, NIVI_KEYSTORE_PASSWORD, NIVI_KEY_ALIAS, NIVI_KEY_PASSWORD.
       # Without them this step does nothing and the APK is built unsigned.
       - name: Write release keystore
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/rupibook-release.keystore"
-            echo "RUPIBOOK_KEYSTORE_FILE=$RUNNER_TEMP/rupibook-release.keystore" >> "$GITHUB_ENV"
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nivi-release.keystore"
+            echo "NIVI_KEYSTORE_FILE=$RUNNER_TEMP/nivi-release.keystore" >> "$GITHUB_ENV"
           else
             echo "No KEYSTORE_BASE64 secret. The release APK will be unsigned."
           fi
 
       - name: Build Release APK
         env:
-          RUPIBOOK_KEYSTORE_PASSWORD: ${{ secrets.RUPIBOOK_KEYSTORE_PASSWORD }}
-          RUPIBOOK_KEY_ALIAS: ${{ secrets.RUPIBOOK_KEY_ALIAS }}
-          RUPIBOOK_KEY_PASSWORD: ${{ secrets.RUPIBOOK_KEY_PASSWORD }}
+          NIVI_KEYSTORE_PASSWORD: ${{ secrets.NIVI_KEYSTORE_PASSWORD }}
+          NIVI_KEY_ALIAS: ${{ secrets.NIVI_KEY_ALIAS }}
+          NIVI_KEY_PASSWORD: ${{ secrets.NIVI_KEY_PASSWORD }}
         run: |
           cd android-native
           ./gradlew assembleRelease --no-daemon --stacktrace

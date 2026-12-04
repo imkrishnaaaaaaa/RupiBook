@@ -1,4 +1,4 @@
-"""Makes the Neevi knot path data used by the app, from the same geometry as the logo design file.
+"""Makes the Nivi knot path data used by the app, from the same geometry as the logo design file.
 The knot is one closed line on a lattice of 3 + 3 lines, joined by 4 small loops and 2 corner loops.
 Run from android-native: python3 tools/knot_paths.py"""
 import math, bisect
@@ -91,7 +91,7 @@ class Knot:
 
     def rel(self, a): return (a - self.origin) % self.T
 
-KOTLIN = "app/src/main/java/com/rupibook/app/ui/shell/KnotPaths.kt"
+KOTLIN = "app/src/main/java/com/nivi/app/ui/shell/KnotPaths.kt"
 ICON = "app/src/main/res/drawable/ic_launcher_foreground.xml"
 WIDTH = 12
 
@@ -113,10 +113,10 @@ def kotlin(k, ps):
         # Every third point is still under 1.5 grid units apart, which keeps the file small.
         rows.append(f'    KnotPiece({f(p["rel"])}f, {f(p["len"])}f, "{dpath(pts[:-1:3] + pts[-1:])}"),')
     return ("// Made by tools/knot_paths.py from the logo geometry. Do not edit by hand: change the script and run it again.\n"
-            "package com.rupibook.app.ui.shell\n\n"
+            "package com.nivi.app.ui.shell\n\n"
             "/** One stretch of the knot between two under crossings. start is the distance along the line from where tying begins. */\n"
             "internal class KnotPiece(val start: Float, val length: Float, val path: String)\n\n"
-            "/** The Neevi knot on a 256 by 256 grid, cut into the 9 pieces that show its over and under crossings. */\n"
+            "/** The Nivi knot on a 256 by 256 grid, cut into the 9 pieces that show its over and under crossings. */\n"
             "internal object KnotPaths {\n"
             "  const val GRID = 256f\n"
             f"  const val STROKE = {WIDTH}f\n"

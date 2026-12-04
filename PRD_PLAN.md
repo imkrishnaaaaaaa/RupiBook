@@ -1,4 +1,4 @@
-# RupiBook: Product Requirements, Plan and Progress Tracker
+# Nivi: Product Requirements, Plan and Progress Tracker
 
 Last updated: 2026-12-01
 Branch: `feat/native-android`
@@ -11,12 +11,12 @@ Reference docs that stay separate are listed in Part 12.
 ## Overall progress
 
 ```
-[####################....................] 49% of the planned app
+[####################....................] 50% of the planned app
 ```
 
 How the number works. Every feature below has a size: small 1, medium 2, large 3. Done counts its full size, partly counts half, not started counts 0. Progress is the counted points divided by all points. Update a row and the bar each time a feature lands. Non-goals (Part 2) are not counted.
 
-Today: done 23 points, partly 22 points counted as 11, not started 25 points. (23 + 11) / 70 = 48.6%, shown as 49%.
+Today: done 23 points, partly 22 points counted as 11, not started 23 points. (23 + 11) / 68 = 50.0%, shown as 50%. The web app row was dropped on 2026-12-04, when the web app was retired.
 
 | Area | Feature | Size | Status |
 |---|---|---|---|
@@ -42,7 +42,7 @@ Today: done 23 points, partly 22 points counted as 11, not started 25 points. (2
 | Planned | Investments: SIP, FD, RD, bonds | 3 | partly: screens built 2026-12-02 (add, edit, delete, payout schedule, mark as received, fund NAV from AMFI, gain and yearly return) on the live holdings and holding_transactions tables, checked on the emulator in demo mode 2026-12-02. Not checked against the real server. No SMS matching |
 | Planned | Import CAS statement for fund units (13.8) | 2 | partly: built 2026-12-02, checked on the emulator with a made-up password locked PDF and the live AMFI file. Not checked with a real CAMS or KFintech statement |
 | Planned | Moves between own accounts, Cash in hand, balances (13.24) | 3 | partly: built and staged 2026-12-01, needs migration 004 run |
-| Planned | Weekly backup (13.23.5) | 1 | done: a JSON file of every phone table in Downloads/RupiBook each week, newest 4 kept, "Back up now" in Settings. No restore screen yet |
+| Planned | Weekly backup (13.23.5) | 1 | done: a JSON file of every phone table in Downloads/Nivi each week, newest 4 kept, "Back up now" in Settings. No restore screen yet |
 | Planned | Cards and their benefits (13.23.1) | 2 | partly: built 2026-12-02 (benefits sheet, card lines in Money, best card tip on Add, last 4 digits only), checked on the emulator in demo mode. "Fill with AI" waits for Ask AI |
 | Planned | People: khata and splits (13.23.2) | 3 | not started |
 | Planned | QR pay (13.23.3) | 2 | not started |
@@ -54,8 +54,24 @@ Today: done 23 points, partly 22 points counted as 11, not started 25 points. (2
 | Quality | Smoothness and premium animations | 2 | partly |
 | Quality | UX backlog: swipe actions, "Discard changes?", large font | 2 | done: swipe left to delete with Undo, "Discard changes?" on the edit sheet, checked at 2x text, "Set balance" on accounts never set |
 | Quality | Automatic tests for sync and migrations | 2 | done: 17 emulator tests (sync against a fake server, migrations, cleanup, backup) |
-| Web | Web app catches up: income, type switch, new labels | 2 | not started |
 | Release | Install without the Play Protect block | 2 | not started, waits for the owner's message |
+
+### Rename to Nivi: what is left (2026-12-04)
+
+The app was renamed from RupiBook to Nivi, app ID `com.nivi.app`. All code, build files, scripts and living docs say Nivi. These items could not be done in code, or wait for the new Supabase project.
+
+- [ ] Owner: Supabase, Authentication, URL Configuration: add `com.nivi.app://auth/callback`. Google sign-in fails until this is done. Remove `com.rupibook.app://auth/callback` once RupiBook is uninstalled.
+- [ ] Owner: Google Cloud, OAuth consent screen: set the app name to Nivi.
+- [ ] Owner: GitHub secrets: add `NIVI_KEYSTORE_PASSWORD`, `NIVI_KEY_ALIAS`, `NIVI_KEY_PASSWORD` (same values as the `RUPIBOOK_` ones), then delete the `RUPIBOOK_` ones. A release build fails until this is done.
+- [ ] Owner: rename local `RUPIBOOK_` signing environment variables to `NIVI_`, if release builds are signed on the laptop.
+- [ ] Owner: Cloudflare: delete or pause the old web app worker.
+- [ ] Owner: on the phone, open RupiBook and let it sync, install Nivi, sign in, check the data, then uninstall RupiBook. The phone treats Nivi as a new app with empty local data.
+- [ ] In-app Google sign-in (Credential Manager with Supabase `signInWithIdToken`) instead of the Chrome tab, so the Google page stops showing the Supabase address. Owner picked this on 2026-12-04. Needs an Android OAuth client for `com.nivi.app` in Google Cloud and its ID in the Supabase Google provider. Design first.
+- [ ] With the new Supabase project: rename the project, the pg_cron jobs `rupibook-autopay` and `rupibook-budget-alerts`, and the header comments in `supabase/schema.sql` and the migrations. Migrations that already ran are never edited, so new names go in a new migration.
+- [ ] Rename the GitHub repo and the local folder from RupiBook to Nivi. Update the agent memory folder path after the folder move.
+- [ ] `docs/android-review.md` still says RupiBook. Another session owns it, so rename it there.
+- [ ] Small cleanup: comments that compare with the old web app (`Kit.kt`, `SettingsScreen.kt`, `Catalog.kt`, `FinanceRepository.kt`).
+- Kept on purpose: `docs/design/rupibook-marks.html` keeps its name as the record of the logo rounds. Dated plans and specs in `docs/superpowers` record the past.
 
 ---
 
@@ -109,13 +125,13 @@ Each rule comes from a real problem on this branch. See the fix log in Part 11.
 
 ### UI and library facts (since the 2026-11-25 upgrade)
 
-7. **Use the design tokens.** Colors, type, spacing, radii and motion live in `ui/theme/Theme.kt` (`rupi`, `RupiType`, `Space`, `Radius`, `Motion`). No raw hex colors or one-off dp values in screens.
+7. **Use the design tokens.** Colors, type, spacing, radii and motion live in `ui/theme/Theme.kt` (`nivi`, `NiviType`, `Space`, `Radius`, `Motion`). No raw hex colors or one-off dp values in screens.
 8. **Shared pieces live in `ui/components/Kit.kt`:** `RCard`, `Chip`, `ChipRail`, `PrimaryButton`, `CountUpMoney`, `ProgressRing`, `ToastState`, `money()`. Use `Modifier.pressable()` for tap feedback. `rememberRipple` is deprecated, do not use it.
 9. Icons are values: `Icon(Icons.Rounded.Add, contentDescription = null)`.
 10. Text field colors: `OutlinedTextFieldDefaults.colors(...)` and `TextFieldDefaults.colors(...)`.
 11. **Version ceiling.** AGP 8.13 and compileSdk 36 cap the libraries: Compose BOM `2026.01.01`, Navigation `2.9.8`, Ktor `3.3.3` (Ktor 3.6 pulls OkHttp 5.5, which needs SDK 37). Going higher needs AGP 9.1 and compileSdk 37 together.
 12. `kotlinx-datetime` is `0.7.1-0.6.x-compat`, which keeps `kotlinx.datetime.Instant` and `Clock`. Moving to plain `0.7+` means switching those imports to `kotlin.time`.
-13. **Debug demo mode.** In debug builds, tapping the "RupiBook" title on the login screen fills the phone with sample data and never syncs. Use it for screenshots. It is guarded by `BuildConfig.DEBUG`.
+13. **Debug demo mode.** In debug builds, tapping the "Nivi" title on the login screen fills the phone with sample data and never syncs. Use it for screenshots. It is guarded by `BuildConfig.DEBUG`.
 14. Big money numbers (`CountUpMoney`) show whole rupees. Lists show exact paise.
 15. One import per line, no repeats.
 
@@ -247,7 +263,7 @@ This part is a snapshot from before the 2026-11-25 rebuild. The screens, navigat
 - [x] Gradle project in `android-native/` (Kotlin 1.8.22, AGP 8.1.1, Gradle 8.4)
 - [x] Theme matching the web app colors (`Theme.kt`, `Colors.kt`, `Shapes.kt`, `Type.kt`)
 - [x] Navigation graph (`navigation/AppNavHost.kt`)
-- [x] Manual DI container (`di/AppContainer.kt`), `RupiBookApplication.kt`, `MainActivity.kt`
+- [x] Manual DI container (`di/AppContainer.kt`), `NiviApplication.kt`, `MainActivity.kt`
 - [x] SMS rules asset (`assets/sms_rules.json`, 15 bank and UPI senders)
 - [x] GitHub Actions CI (`.github/workflows/android.yml`)
 - [x] DB backup script (`backups/backup_db.sh`)
@@ -283,7 +299,7 @@ This part is a snapshot from before the 2026-11-25 rebuild. The screens, navigat
 - [x] Biometric unlock on app resume (claimed)
 - [x] AuthScreen: login, sign up, Google button (claimed)
 - [~] Google OAuth: PKCE and deep link code exist in `SupabaseAuthProvider.kt`, `MainActivity.kt` and the manifest. Supabase dashboard config not done. Not tested.
-- [ ] Supabase dashboard: Google provider with redirect `rupibooknative://auth-callback`
+- [ ] Supabase dashboard: Google provider with redirect `com.nivi.app://auth/callback`
 - [ ] Forgot password screen and navigation (Part 4 gap)
 - [ ] `LocalOnlyAuthProvider` for private mode, no cloud
 - [ ] Test: sign in, kill app, reopen, session restored, biometric prompt
@@ -541,7 +557,7 @@ Axio (`com.bytescove.axio`, Bytes Cove) is the reference app. Its store listing 
 | Web, desktop and iOS access | yes | no | through the web app |
 | No ads | yes | no (free tier has ads) | yes |
 
-Where RupiBook wins: web and iOS access, multi-device sync, no ads, free forever.
+Where Nivi wins: web and iOS access, multi-device sync, no ads, free forever.
 
 ---
 
@@ -653,7 +669,7 @@ cd android-native
 
 # Install and watch logs on the device
 adb -s d79271a install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s d79271a logcat | grep -i rupibook
+adb -s d79271a logcat | grep -i nivi
 
 # DB backup before any migration (needs psql)
 ./backups/backup_db.sh "$SUPABASE_DB_PASSWORD"
@@ -681,7 +697,7 @@ android-native/
   app/src/main/AndroidManifest.xml       activity, OAuth deep link. No SMS or notification access (13.4)
   app/src/main/assets/                   sms_rules.json, notification_packages.json
   app/schemas/                           Room schema export, keep in git
-  app/src/main/java/com/rupibook/app/
+  app/src/main/java/com/nivi/app/
     data/local/                          Room database, entities, DAOs, converters
     data/FinanceRepository.kt            login, expenses, catalog, budgets, sync (the one place screens write)
     data/MoneyStore.kt                   accounts, credit scores, notifications, settings (phone first)
@@ -692,7 +708,7 @@ android-native/
     ui/shell/AppShell.kt                 tabs, top bar, overlays
     ui/components/                       Kit, WhenPicker, CategoryIcon, BankBadge
     ui/screens/                          Stats (HomeScreen.kt), Add, Search, My Money, Settings, sign-in, bell list
-    ui/theme/Theme.kt                    colours, RupiType, Space, Radius, Motion
+    ui/theme/Theme.kt                    colours, NiviType, Space, Radius, Motion
     work/                                SyncWorker, ReminderWorker, Notifier
     di/AppContainer.kt                   manual DI
     MainActivity.kt                      entry point, OAuth deep link
@@ -729,7 +745,7 @@ Anti-goals (a failure even if it works):
 - A UI that looks like a default template.
 - Asking users to turn off Play Protect on every update.
 
-Correction: Parts 6 and 9 compare RupiBook with a different app named "Axio" by Bytes Cove (runway, scenarios). The reference app is the Indian Axio. Part 13.9 lists its features. Runway and scenarios stay as nice-to-haves.
+Correction: Parts 6 and 9 compare Nivi with a different app named "Axio" by Bytes Cove (runway, scenarios). The reference app is the Indian Axio. Part 13.9 lists its features. Runway and scenarios stay as nice-to-haves.
 
 ### 13.2 Decisions for this phase
 
@@ -770,14 +786,14 @@ Do them in this order. Each milestone ends with screenshots from the emulator an
 
 | APK | Application id | Holds | Update often? |
 |---|---|---|---|
-| Main app | `com.rupibook.native` | All screens, data, sync, the SMS parser | Yes. Installs with no block. |
-| Capture helper | `com.rupibook.capture` (new Gradle module `:capture`) | `SmsCaptureReceiver`, `NotificationCaptureService`, a one-time SMS inbox import | Almost never. Owner allows it once. |
+| Main app | `com.nivi.app` | All screens, data, sync, the SMS parser | Yes. Installs with no block. |
+| Capture helper | `com.nivi.capture` (new Gradle module `:capture`) | `SmsCaptureReceiver`, `NotificationCaptureService`, a one-time SMS inbox import | Almost never. Owner allows it once. |
 
 How they talk:
 - The helper saves each raw message (sender, body, time, source, package name) in its own small Room table. It never parses. All parsing lives in the main app, so new bank formats ship with main app updates only.
-- The helper defines a permission `com.rupibook.permission.READ_CAPTURES` with `android:protectionLevel="signature"`. Its `ContentProvider` for captured messages requires that permission. Only apps signed with the same key can read it.
-- The main app declares `<uses-permission android:name="com.rupibook.permission.READ_CAPTURES"/>` and `<queries><package android:name="com.rupibook.capture"/></queries>`.
-- After saving a message, the helper sends an explicit broadcast with `setPackage("com.rupibook.native")`, protected by the same permission. The main app then reads new rows, parses them and fills the review queue. The main app also reads on start and in a WorkManager job, in case a broadcast was missed.
+- The helper defines a permission `com.nivi.permission.READ_CAPTURES` with `android:protectionLevel="signature"`. Its `ContentProvider` for captured messages requires that permission. Only apps signed with the same key can read it.
+- The main app declares `<uses-permission android:name="com.nivi.permission.READ_CAPTURES"/>` and `<queries><package android:name="com.nivi.capture"/></queries>`.
+- After saving a message, the helper sends an explicit broadcast with `setPackage("com.nivi.app")`, protected by the same permission. The main app then reads new rows, parses them and fills the review queue. The main app also reads on start and in a WorkManager job, in case a broadcast was missed.
 - The main app marks rows as read through the provider. The helper deletes read rows after 30 days.
 
 Privacy (agent call):
@@ -809,12 +825,12 @@ Approach: Supabase Google OAuth with PKCE in a Chrome Custom Tab, using the Ktor
 
 Steps:
 1. Make a random `code_verifier`. The `code_challenge` is base64url(SHA-256(verifier)).
-2. Open `https://isqvbtclykhixguxtlkd.supabase.co/auth/v1/authorize?provider=google&redirect_to=rupibooknative://auth-callback&code_challenge=<challenge>&code_challenge_method=s256` in a Custom Tab.
-3. `MainActivity` receives `rupibooknative://auth-callback?code=<code>`.
+2. Open `https://isqvbtclykhixguxtlkd.supabase.co/auth/v1/authorize?provider=google&redirect_to=com.nivi.app://auth/callback&code_challenge=<challenge>&code_challenge_method=s256` in a Custom Tab.
+3. `MainActivity` receives `com.nivi.app://auth/callback?code=<code>`.
 4. POST `/auth/v1/token?grant_type=pkce` with JSON `{"auth_code": "<code>", "code_verifier": "<verifier>"}` and header `apikey: <anon key>`.
 5. Save `access_token`, `refresh_token` and `expires_at` in encrypted storage. Refresh with `grant_type=refresh_token` before expiry.
 6. Every REST call sends `apikey: <anon key>` and `Authorization: Bearer <access_token>`. Without the user token, row level security returns no rows. Check `KtorRemoteDatabase` for this.
-7. Supabase dashboard (owner): Authentication, URL Configuration, add `rupibooknative://auth-callback` to the redirect URLs. Google is already enabled for the web app.
+7. Supabase dashboard (owner): Authentication, URL Configuration, add `com.nivi.app://auth/callback` to the redirect URLs. Google is already enabled in Supabase.
 
 After sign-in: fetch the user's books. If there is one, open it and pull its data, so the owner sees existing web expenses. If there is none, open BookSetup.
 
@@ -831,7 +847,7 @@ Native version:
 
 ```
 +--------------------------------------+
-| [avatar]   RupiBook       [settings] |  TopBar, blurs when content scrolls
+| [avatar]   Nivi       [settings] |  TopBar, blurs when content scrolls
 |                                      |
 |   HorizontalPager, one page per tab  |
 |   swipe left or right to switch      |
@@ -1070,7 +1086,7 @@ Yes. Stay on Supabase Postgres. Do not switch.
 - [x] M0 (agent part): migration 001 fixed. Index names added, dedup unique per book, `updated_at` and `deleted_at` added to `capture_events`, touch triggers for 6 tables, policies safe to re-run. Not run against Postgres yet (no local Docker).
 - [x] M1 toolchain: Kotlin 2.3.20, AGP 8.13, Gradle 8.14.3, Compose BOM 2026.01.01, Room 2.8.4 with KSP, Ktor 3.3.3. KAPT hacks and the `/tmp` Java path are gone. ML Kit, CameraX, Coil, RxJava, paging and the unused OCR wrapper removed. Debug APK went from 63 MB to 25 MB.
 - [x] M2 design system and shell: tokens from the web app, Space Grotesk and Inter bundled, top bar, swipeable 4-tab pager, bottom bar pill on a spring that follows the swipe, toasts with Undo at the top, pull to refresh, correct status bar colors, light and dark themes.
-- [x] M3 login code: Google sign-in through Supabase with PKCE in a Custom Tab. Redirect is `com.rupibook.app://auth/callback`, the address the old Capacitor app used, so the Supabase allow list should already contain it. Checked: Supabase answers the authorize request with a 302 to Google. Not checked: the full round trip on a real phone.
+- [x] M3 login code: Google sign-in through Supabase with PKCE in a Custom Tab. Redirect is `com.nivi.app://auth/callback` since the rename on 2026-12-04. The owner adds it to the Supabase allow list. Checked: Supabase answers the authorize request with a 302 to Google. Not checked: the full round trip on a real phone.
 - [x] M3 sync: `data/FinanceRepository.kt` pulls categories, sources, payment modes, budgets and all expenses (paged by 1000) and mirrors them in Room. New and edited expenses are pushed at once. Deletes are hard deletes on the server for now, the same as the web app.
 - [x] M4 screens: Home (budget ring, month total count-up, daily bars, spend by category with budget bars, 6-month trend, recent), Add (keypad, when, category, source, paid via, note with #tags, Undo), Search (live search, ranges, category filter, totals), edit sheet (edit, delete, Undo), Profile (sync status, theme, sign out).
 - [x] M6 part: `finance/InvestmentMath.kt` with FD cumulative and payout, RD, bond coupons, XIRR. 8 unit tests with the worked examples pass.
@@ -1087,7 +1103,7 @@ Yes. Stay on Supabase Postgres. Do not switch.
 
 **Next, in order:**
 1. Done 2026-11-26: password changed, expenses backed up, migrations 001 to 003 tested and applied.
-2. Owner: install the debug APK on the phone, sign in with Google, check your web data appears. If the browser stays open after sign-in, add `com.rupibook.app://auth/callback` in Supabase (Authentication, URL Configuration).
+2. Owner: install the debug APK on the phone, sign in with Google, check your web data appears. If the browser stays open after sign-in, add `com.nivi.app://auth/callback` in Supabase (Authentication, URL Configuration).
 3. Done 2026-11-25, see 13.16.
 4. Agent: M5 capture helper app and review queue (13.4, 13.11, 13.12). Needs phone testing.
 5. Agent: migration 003 (money types, rules, holdings) and the Invest screens on top of `InvestmentMath`. Account details moved to migration 002.
@@ -1190,7 +1206,7 @@ Built:
 
 Owner setup needed in Supabase for email sign in:
 - Authentication, Providers, Email: enabled. Decide whether "Confirm email" stays on. When it is on, a new account must open the email link first.
-- Authentication, URL Configuration: `com.rupibook.app://auth/callback` must be in the redirect list. The confirm and reset emails link back to it.
+- Authentication, URL Configuration: `com.nivi.app://auth/callback` must be in the redirect list. The confirm and reset emails link back to it.
 - The reset link only works when opened on the same phone that asked for it, because that phone holds the matching code.
 - An account first made with Google can add a password through "Forgot password". Not tested yet.
 
@@ -1309,7 +1325,7 @@ Say what the money was for. Subcategories are optional.
 **Map.**
 
 ```
-RupiBook
+Nivi
 +-- Cards      each credit card with its bills and benefits
 +-- People     khata (who owes whom) and bill splits, one balance per person
 +-- QR pay     scan a shop QR, get the best way to pay, open the pay app
@@ -1434,7 +1450,7 @@ Pass the scanned QR text to the pay app unchanged. Verified merchant QRs carry a
 #### 13.23.7 Open items
 
 - The view link needs the web app hosted. No hosting setup exists in the repo. Free hosts: Cloudflare Pages or GitHub Pages.
-- Whether pay apps accept a payment opened from RupiBook must be tested on the owner's phone.
+- Whether pay apps accept a payment opened from Nivi must be tested on the owner's phone.
 - Data model for cards, people, splits, loans, insurance and goals is not designed yet. It needs a new migration that follows the naming rules at the top of 001.
 - App lock with fingerprint is already planned (Part 3). It matters more now, because khata and the AI key are private.
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Database backup script for RupiBook. Run it before any schema migration.
+# Database backup script for Nivi. Run it before any schema migration.
 #
 # Usage:
 #   SUPABASE_POOLER_HOST=aws-0-<region>.pooler.supabase.com ./backup_db.sh
@@ -39,10 +39,10 @@ fi
 
 TIMESTAMP=$(date +%F_%H-%M-%S)
 BACKUP_DIR="$(cd "$(dirname "$0")" && pwd)"
-SQL_FILE="${BACKUP_DIR}/rupibook_backup_${TIMESTAMP}.sql"
+SQL_FILE="${BACKUP_DIR}/nivi_backup_${TIMESTAMP}.sql"
 CSV_DIR="${BACKUP_DIR}/csv/${TIMESTAMP}"
 
-echo "=== RupiBook Database Backup ==="
+echo "=== Nivi Database Backup ==="
 echo "Project: ${PROJECT_REF}"
 echo "Host: ${DB_HOST}"
 echo "Timestamp: ${TIMESTAMP}"

@@ -7,11 +7,11 @@ plugins {
 }
 
 android {
-  namespace = "com.rupibook.app"
+  namespace = "com.nivi.app"
   compileSdk = 36
 
   defaultConfig {
-    applicationId = "com.rupibook.native"
+    applicationId = "com.nivi.app"
     minSdk = 26
     targetSdk = 36
     versionCode = 1
@@ -23,13 +23,13 @@ android {
 
   // Release signing reads the keystore from environment variables, so no secret is ever in git.
   // Without them the release APK is built unsigned (app-release-unsigned.apk).
-  val keystore = System.getenv("RUPIBOOK_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
+  val keystore = System.getenv("NIVI_KEYSTORE_FILE")?.let { file(it) }?.takeIf { it.exists() }
   signingConfigs {
     if (keystore != null) create("release") {
       storeFile = keystore
-      storePassword = System.getenv("RUPIBOOK_KEYSTORE_PASSWORD")
-      keyAlias = System.getenv("RUPIBOOK_KEY_ALIAS")
-      keyPassword = System.getenv("RUPIBOOK_KEY_PASSWORD")
+      storePassword = System.getenv("NIVI_KEYSTORE_PASSWORD")
+      keyAlias = System.getenv("NIVI_KEY_ALIAS")
+      keyPassword = System.getenv("NIVI_KEY_PASSWORD")
     }
   }
 

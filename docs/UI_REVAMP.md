@@ -1,6 +1,6 @@
 # UI revamp checklist (Android app)
 
-Source: the owner's notes in `ui-designs.md` and two sample screenshots (both kept on the owner's machine, not in the repo), 11 motion shots from 60fps.design, and the owner's mapping of each shot to RupiBook (2026-12-02).
+Source: the owner's notes in `ui-designs.md` and two sample screenshots (both kept on the owner's machine, not in the repo), 11 motion shots from 60fps.design, and the owner's mapping of each shot to Nivi (2026-12-02).
 Goal: a premium, Apple like look. Black and white in light mode, shades of black, grey and white in dark mode.
 Smooth rounded buttons, clean icons, rounded friendly type, soft glass blur, springy motion, premium sounds and haptics.
 We take the idea of each shot, never a copy. The shots are SwiftUI (iPhone). We build the same feel in Jetpack Compose.
@@ -37,7 +37,7 @@ Work goes top to bottom. Tick an item only after it is checked on the emulator i
 
 ## 1. Foundation (theme)
 
-File: `android-native/app/src/main/java/com/rupibook/app/ui/theme/Theme.kt`
+File: `android-native/app/src/main/java/com/nivi/app/ui/theme/Theme.kt`
 
 - [x] 1.1 New colour tokens (done 2026-12-02). Light: white page, light grey cards (about #F4F4F5), black for primary actions and hero cards, three greys for text. Dark: near black page, three grey card levels, white for primary actions. Remove mint, red and green from the app chrome. Keep a separate palette for content only (category icons, bank logos, charts), per D1.
 - [x] 1.2 Text contrast check (done 2026-12-02). Lowest is 4.88 to 1 (light text3 on surface3) and 4.92 to 1 (dark text3 on surface3).
@@ -49,7 +49,7 @@ File: `android-native/app/src/main/java/com/rupibook/app/ui/theme/Theme.kt`
 
 ## 2. Building blocks (shared parts)
 
-File: `android-native/app/src/main/java/com/rupibook/app/ui/components/Kit.kt` and new small files beside it.
+File: `android-native/app/src/main/java/com/nivi/app/ui/components/Kit.kt` and new small files beside it.
 
 - [x] 2.1 Buttons and links (done 2026-12-02). Row actions like "Set balance" are small grey pills (ActionPill). Standalone links are ink with a chevron, or a plus when they add something (LinkText). Black stays for the one main button. Black pill primary, grey pill secondary, round icon button. Press shrinks a little with a spring and a light haptic tick.
 - [ ] 2.2 Cards. Grey card with no border, black hero card (balance), white inner panel on grey (sample 1 "Delivery Details").
@@ -72,7 +72,7 @@ File: `android-native/app/src/main/java/com/rupibook/app/ui/components/Kit.kt` a
 
 File today: `ui/screens/AccountScreens.kt` (sign in, create account, forgot password, set new password) and `MainActivity.kt`.
 
-- [x] 3.1 Splash [must have, shot 5 Whatnot]. The app opens on a black screen. RupiBook things (a rupee coin, a card, a receipt, a chart bar, a wallet) float around the RupiBook mark. They scale and fade away with a bounce while the mark shrinks and glides to its place on the next screen. A soft sound and haptic on the landing. Done in ui/shell/Intro.kt. Six tiles pop in with the bounce spring, then fly out while the mark glides into the sign in page. Signed in people get a shorter one. Landing plays a haptic only, no sound, because a sound on every app open gets old fast. Owner to confirm.
+- [x] 3.1 Splash [must have, shot 5 Whatnot]. The app opens on a black screen. Nivi things (a rupee coin, a card, a receipt, a chart bar, a wallet) float around the Nivi mark. They scale and fade away with a bounce while the mark shrinks and glides to its place on the next screen. A soft sound and haptic on the landing. Done in ui/shell/Intro.kt. Six tiles pop in with the bounce spring, then fly out while the mark glides into the sign in page. Signed in people get a shorter one. Landing plays a haptic only, no sound, because a sound on every app open gets old fast. Owner to confirm.
 - [x] 3.2 Sign in page. Big headline, one short line, email and password boxes, black pill "Sign in", grey pill "Continue with Google", "Forgot password?" and "Create an account". Boxes and buttons slide up and fade in one after another under the mark from 3.1.
 - [x] 3.3 Create account page. Same style. The page morphs from sign in (title crossfades, the extra box slides in) instead of a jump. The email box stays put, the other boxes grow or shrink in, the subtitle crossfades.
 - [x] 3.4 Forgot password page. Same style, one email box. After "Send reset link" an envelope icon flies up with a success haptic and the message. Lucide MailCheck in a grey badge, bounces up from the button, success feel.

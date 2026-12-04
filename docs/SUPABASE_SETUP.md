@@ -1,10 +1,10 @@
-# Supabase Setup Guide (RupiBook v2 backend)
+# Supabase Setup Guide (Nivi v2 backend)
 
 One-time setup, ~15 minutes. Replaces Google Apps Script + Sheets entirely.
 
 ## 1. Create the project
 1. Sign up at [supabase.com](https://supabase.com) (free tier — no card needed).
-2. **New project** → name it `rupibook` → pick a region near you → set a DB password (save it somewhere).
+2. **New project** → name it `nivi` → pick a region near you → set a DB password (save it somewhere).
 
 ## 2. Create the schema
 1. Dashboard → **SQL Editor** → New query.
@@ -32,7 +32,7 @@ Get both values from Dashboard → Project Settings → API. The anon key is saf
 (RLS protects the data); the service-role key must stay server-side/secret.
 
 ## 5. Migrate your existing Sheet data
-1. Open your RupiBook Google Sheet → **File → Download → Comma-separated values (.csv)**.
+1. Open your old Google Sheet → **File → Download → Comma-separated values (.csv)**.
 2. Get your user UUID: Supabase → Authentication → Users → log in once via the app, copy your id.
 3. The import script `import-sheet-csv.mjs` was part of the web app, retired on 2026-12-04.
    Git history keeps it. Find the last commit that had it with

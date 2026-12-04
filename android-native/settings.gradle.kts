@@ -14,5 +14,5 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "RupiBookNative"
+rootProject.name = "Nivi"
 include(":app")

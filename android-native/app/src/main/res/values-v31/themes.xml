@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- Android 12 and newer draw their own splash before the app. A plain black one hands over to the app's splash without a jump. -->
-    <style name="Theme.RupiBook" parent="android:Theme.Material.NoActionBar">
+    <style name="Theme.Nivi" parent="android:Theme.Material.NoActionBar">
         <item name="android:colorPrimary">@color/ink_light</item>
         <item name="android:colorAccent">@color/ink_light</item>
         <item name="android:colorBackground">@color/background_dark</item>
