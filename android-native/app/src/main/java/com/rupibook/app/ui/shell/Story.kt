@@ -300,7 +300,7 @@ private fun CardArt(play: Boolean) {
         }
         .padding(Space.xl),
     ) {
-      RupiMark(32.dp, Color.White, Modifier.align(Alignment.TopStart))
+      NeeviMark(32.dp, Color.White, Modifier.align(Alignment.TopStart))
       Text("Rewards card", style = RupiType.bodyStrong, color = Color.White, modifier = Modifier.align(Alignment.TopEnd))
       Text("••••  4821", style = RupiType.title, color = Color.White, modifier = Modifier.align(Alignment.BottomStart))
     }

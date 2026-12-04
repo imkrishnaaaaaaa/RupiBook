@@ -64,7 +64,7 @@ import com.rupibook.app.ui.components.PrimaryButton
 import com.rupibook.app.ui.components.SecondaryButton
 import com.rupibook.app.ui.components.pressable
 import com.rupibook.app.ui.components.rememberFeedback
-import com.rupibook.app.ui.shell.RupiMark
+import com.rupibook.app.ui.shell.NeeviMark
 import com.rupibook.app.ui.shell.StoryReel
 import com.rupibook.app.ui.shell.introEnter
 import com.rupibook.app.ui.shell.introMark
@@ -125,7 +125,7 @@ fun LoginScreen(googleBusy: Boolean, googleError: String?, onGoogle: () -> Unit)
     AnimatedVisibility(mode == AuthMode.FORGOT, enter = morphIn(), exit = morphOut()) {
       IconButton(Lucide.ArrowLeft, "Back to sign in", { go(AuthMode.SIGN_IN) })
     }
-    RupiMark(52.dp, c.text1, Modifier.padding(bottom = Space.lg).introMark())
+    NeeviMark(52.dp, c.text1, Modifier.padding(bottom = Space.lg).introMark())
     Text("RupiBook", style = RupiType.hero, color = c.text1, modifier = Modifier.introEnter(0).then(if (BuildConfig.DEBUG)
       Modifier.pressable({ scope.launch { f.startDemo() } }) else Modifier))
     AnimatedContent(mode, Modifier.introEnter(1).padding(top = Space.sm, bottom = Space.xl), label = "subtitle",
