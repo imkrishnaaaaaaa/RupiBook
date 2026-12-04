@@ -25,10 +25,8 @@ One-time setup, ~15 minutes. Replaces Google Apps Script + Sheets entirely.
 5. Supabase Dashboard → **Authentication → Providers → Google** → enable → paste both → Save.
 
 ## 4. Point the app at it
-```bash
-cd app
-cp .env.example .env.local    # fill VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY
-```
+The web app was retired on 2026-12-04. The Android app reads the project URL and anon key from
+`SUPABASE_URL` and `SUPABASE_ANON_KEY` in `android-native/app/build.gradle.kts`.
 
 Get both values from Dashboard → Project Settings → API. The anon key is safe to ship
 (RLS protects the data); the service-role key must stay server-side/secret.
@@ -36,13 +34,10 @@ Get both values from Dashboard → Project Settings → API. The anon key is saf
 ## 5. Migrate your existing Sheet data
 1. Open your RupiBook Google Sheet → **File → Download → Comma-separated values (.csv)**.
 2. Get your user UUID: Supabase → Authentication → Users → log in once via the app, copy your id.
-3. Dry-run first (no writes):
-```bash
-node app/scripts/import-sheet-csv.mjs --csv ~/Downloads/<sheet>.csv \
-  --url https://YOURPROJECT.supabase.co --key $SUPABASE_SERVICE_ROLE_KEY \
-  --user <your-user-uuid> --book Personal --dry-run
-```
-4. Remove `--dry-run` to import. Spot-check counts against your Sheet rows.
+3. The import script `import-sheet-csv.mjs` was part of the web app, retired on 2026-12-04.
+   Git history keeps it. Find the last commit that had it with
+   `git log -1 --format=%h -- '*import-sheet-csv.mjs'`, then restore it from the commit before.
+   Run it with `--dry-run` first, then without it, and spot-check counts against your Sheet rows.
 
 ## 6. Verify
 - Log into the app with Google → you land on an empty book.

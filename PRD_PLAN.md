@@ -171,7 +171,7 @@ One user today: the owner, on Android, with web access from other devices. The d
 | Area | Decision | Why |
 |---|---|---|
 | Android app | Native Kotlin + Jetpack Compose in `android-native/`, redesigned to look and move like the old web app (owner, 2026-11-25) | SMS, notification listener and OCR need native APIs. Build approach in Part 13. |
-| Web app | React 19 + Vite + TypeScript + Tailwind v4 PWA in `app/`, frozen during native work | Keeps web, desktop and iOS access |
+| Web app | Retired on 2026-12-04. The React PWA was deleted from this branch, git history keeps it. The Android app is the only app. | Owner decision, 2026-12-04 |
 | Backend | One Supabase project (`isqvbtclykhixguxtlkd`) for both apps, additive migrations only | Shared data, free tier |
 | Local data | Room, offline-first | App works with no network |
 | Sync | Outbox table + WorkManager, last-write-wins | Simple, replaceable later |
@@ -476,7 +476,7 @@ These came from testing the web app in Sep 2026. Each one also applies to the na
 
 ## Part 8. Web app (PWA) track
 
-The web app lives in `app/` (React + Vite + Supabase). It is frozen while the native app is built, except for fixes. `app/android/` is its older Capacitor Android wrapper, still on `main`.
+Retired on 2026-12-04. The web app (React + Vite + Supabase) and its Capacitor Android wrapper were deleted from this branch. The Android app in `android-native/` is the only app. This part is kept as a record, and its open items will not be built.
 
 ### Done (Sep 2026)
 
@@ -485,7 +485,7 @@ The web app lives in `app/` (React + Vite + Supabase). It is frozen while the na
 - [x] Supabase schema `supabase/schema.sql`: books, categories, sources, payment_modes, expenses, budgets, autopay, ingest_keys, notifications
 - [x] Row level security on all 9 tables with the `owns_book()` helper
 - [x] `expense_details` view, `pg_cron` jobs for autopay and budget alerts
-- [x] Setup guide `docs/SUPABASE_SETUP.md`, sheet import script `app/scripts/import-sheet-csv.mjs`
+- [x] Setup guide `docs/SUPABASE_SETUP.md`, sheet import script `import-sheet-csv.mjs` (retired on 2026-12-04, kept in git history)
 - [x] Typed API client with TanStack Query hooks
 - [x] UI kit: Button, Card, Sheet, Skeleton, Toast, ProgressRing, EmptyState
 - [x] Google sign-in, book switcher, add expense with keypad, dashboard, analytics, edit and delete, undo
@@ -697,7 +697,6 @@ android-native/
     di/AppContainer.kt                   manual DI
     MainActivity.kt                      entry point, OAuth deep link
   app/src/test/                          parser, duplicates, investment math, money format tests
-app/                                     web app (React PWA), app/android is its Capacitor wrapper
 supabase/schema.sql                      base schema used by the web app
 supabase/migrations/001_native_sync.sql  accounts and capture tables, applied 2026-11-26
 supabase/migrations/002_money_alerts.sql  account details, credit scores, settings, applied 2026-11-26
@@ -736,7 +735,7 @@ Correction: Parts 6 and 9 compare RupiBook with a different app named "Axio" by 
 
 | Area | Decision | Who |
 |---|---|---|
-| UI stack | Fully native Kotlin + Jetpack Compose. Rebuild every screen so it looks and moves like the old React web app in `app/`. | Owner |
+| UI stack | Fully native Kotlin + Jetpack Compose. Rebuild every screen so it looks and moves like the old React web app (retired on 2026-12-04, kept in git history). | Owner |
 | Web app | Stays fully editable for expenses (add, edit, delete) next to the native app. It is also the design reference. Old data stays in the database as it is. See 13.13. | Owner (2026-11-25) |
 | Capture | Split into two APKs: the main app with no blocked permissions, and a small capture helper app. See 13.4. | Agent call |
 | Toolchain | Upgrade to Kotlin 2.x, the Compose BOM and KSP before the UI rebuild. See 13.3. | Agent call |
@@ -823,7 +822,7 @@ Remove "Skip for now" and the fake local sign-in until a real private mode (`Loc
 
 ### 13.6 Navigation and screens (mirror the old web app)
 
-The old web app's shell, in `app/src/components/layout/`:
+The old web app's shell, in its `src/components/layout/` folder (retired on 2026-12-04, kept in git history):
 - `TopBar.tsx` with avatar (opens Profile) and settings.
 - `BottomNav.tsx` with tabs Dashboard, Add, Search, a sliding active "pill" (spring, stiffness 500, damping 40) and arrow-key support.
 - Swipe between tabs, `PullToRefresh.tsx` (spring, stiffness 180, damping 18, mass 1.2), `StackPage.tsx` for pushed pages, `Sheet.tsx` for bottom sheets, `Toast.tsx` with an Undo action.
@@ -863,7 +862,7 @@ Bugs to fix while porting (from the emulator on 2026-11-25):
 
 ### 13.7 Design system (Compose)
 
-Copy the tokens from `app/src/index.css`. Do not invent new colors.
+Copy the tokens from the old web app's `src/index.css` (retired on 2026-12-04, kept in git history). Do not invent new colors.
 
 Colors:
 
@@ -1049,7 +1048,7 @@ New tables (migration 002, all with `book_id`, `updated_at`, `deleted_at`, RLS b
 ### 13.13 Web app as a second editor
 
 The owner will add, edit and delete expenses on the web too. Old rows stay as they are. New features use the new columns. The web app needs these changes in M3, before the phone writes income or transfers:
-- Delete becomes soft delete: set `deleted_at` instead of `DELETE` (today `app/src/hooks/data.ts` does a hard delete). Otherwise a web delete never reaches the phone.
+- Delete becomes soft delete: set `deleted_at` instead of `DELETE` (the old web app's `src/hooks/data.ts` did a hard delete). Otherwise a web delete never reaches the phone.
 - `expense_details` and every web query filter `deleted_at is null`.
 - Spend totals, charts and the `pg_cron` budget alerts count only `type = 'expense'`. Income shows separately. Transfers are hidden from spend.
 - The web add and edit sheet gets a type switch (expense, income, transfer) and an account picker.
@@ -1296,7 +1295,7 @@ Say what the money was for. Subcategories are optional.
 
 **Open items.**
 - Phone sync already removes categories, sources and payment modes the server no longer has (`FinanceRepository.sync()`, the prune lines). It ignores `deleted_at`, but nothing sets it today, since the web app and the phone both delete rows for real. If a soft delete is ever added, sync must skip rows with `deleted_at` set.
-- The web app saves the category, subcategory, method and note words as tags (`app/src/pages/Log.tsx`, `derivedTags`). The owner's book has 102 different tags, like `upi` 122 times and `transport` 90 times. So the phone offers only `online`, `offline` and tags typed as `#tag` as chips. The web Log screen should stop adding the auto words (web track, Part 8).
+- The web app saves the category, subcategory, method and note words as tags (the old web app's `src/pages/Log.tsx`, `derivedTags`). The owner's book has 102 different tags, like `upi` 122 times and `transport` 90 times. So the phone offers only `online`, `offline` and tags typed as `#tag` as chips. The web Log screen should stop adding the auto words (web track, Part 8).
 - Some typed tags look like card names: `superaxiscard` (12), `upiitcard` (9), `amazonwallet` (5). A later step could turn them into "Paid from" accounts.
 - Built on 2026-12-01 (plan `docs/superpowers/plans/2026-12-01-categories-and-methods.md`): the Categories sheet, the payment methods on/off list, and the Add and Edit changes. Subcategory and method are optional on the phone. Editing an expense keeps its tags.
 - The web app still says "Source" and "Payment mode". The data stays correct. Rename its labels in the web track (Part 8).

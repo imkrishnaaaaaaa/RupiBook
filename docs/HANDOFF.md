@@ -6,7 +6,7 @@ Last updated 2026-12-02.
 ## Where things stand
 
 - Branch `feat/native-android`. Last pushed commit `989655e`. The next commit (written by the owner from the staged files) holds investments part 2, card benefits and CAS import, see "What landed" below.
-- App: native Android in `android-native/` (Kotlin, Compose). Web PWA in `app/`. Data in Supabase, project ref `isqvbtclykhixguxtlkd`.
+- App: native Android in `android-native/` (Kotlin, Compose). The web app was retired on 2026-12-04 and deleted. Data in Supabase, project ref `isqvbtclykhixguxtlkd`.
 - Progress bar in `PRD_PLAN.md`: 49% of the planned app.
 - Live database: migrations 001 to 003 are applied. Migration `supabase/migrations/004_income_moves_balances.sql` is written but NOT applied. The owner runs it. Until then income, moves and "Set balance" only work in demo mode.
 
